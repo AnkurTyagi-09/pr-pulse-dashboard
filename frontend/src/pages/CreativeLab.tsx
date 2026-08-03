@@ -1,0 +1,462 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
+import { api, ApiError } from '../lib/api'
+
+type Project = { id: string; name: string }
+
+type Article = {
+  id?: string
+  headline: string
+  excerpt: string | null
+  publication: string | null
+  original_url: string
+  published_at?: string | null
+}
+
+type Match = {
+  id: string
+  project_id: string
+  relevance_score: number
+  matched_keywords: string[]
+  matched_entities?: string[]
+  is_time_sensitive?: boolean
+  created_at: string
+  articles?: Article | null
+  article?: Article | null
+}
+
+type MatchesResponse =
+  | Match[]
+  | { matches?: Match[]; signalFeed?: Match[]; data?: Match[] }
+
+type DirectionContent = {
+  angle: string
+  whyRelevantNow: string
+  reactiveCommentary: string
+  proactivePitch: string
+  suggestedSpokesperson: string
+  targetMedia: string[]
+  talkingPoints: string[]
+  supportingProofPoints: string[]
+  sourceReferences: string[]
+  claimsNeedingVerification: string[]
+}
+
+type PromoteResponse = {
+  opportunity: {
+    id: string
+    article_match_id: string
+    project_id: string
+    status: string
+  }
+}
+
+function readMatches(response: MatchesResponse): Match[] {
+  if (Array.isArray(response)) return response
+  return response.matches ?? response.signalFeed ?? response.data ?? []
+}
+
+function getArticle(match: Match): Article | null {
+  return match.articles ?? match.article ?? null
+}
+
+export default function CreativeLab() {
+  const { workspace } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedProjectId = searchParams.get('projectId')
+  const requestedMatchId = searchParams.get('matchId')
+
+  const [projects, setProjects] = useState<Project[]>([])
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
+  const [matches, setMatches] = useState<Match[]>([])
+  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null)
+  const [instructions, setInstructions] = useState('')
+  const [generating, setGenerating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<DirectionContent | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!workspace) return
+    setError(null)
+
+    api
+      .get<{ projects: Project[] }>(`/api/projects?workspaceId=${workspace.id}`)
+      .then((response) => {
+        const availableProjects = response.projects ?? []
+        setProjects(availableProjects)
+
+        const initialProjectId =
+          requestedProjectId &&
+            availableProjects.some((project) => project.id === requestedProjectId)
+            ? requestedProjectId
+            : (availableProjects[0]?.id ?? null)
+
+        setSelectedProjectId(initialProjectId)
+
+        if (initialProjectId && initialProjectId !== requestedProjectId) {
+          setSearchParams({ projectId: initialProjectId }, { replace: true })
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Failed to load projects.')
+      })
+  }, [workspace?.id, requestedProjectId])
+
+  useEffect(() => {
+    if (!workspace?.id || !selectedProjectId) {
+      setMatches([])
+      setSelectedMatchId(null)
+      setLoading(false)
+      return
+    }
+
+    setLoading(true)
+    setError(null)
+    setResult(null)
+
+    api.get<MatchesResponse>(
+      `/api/matches?workspaceId=${encodeURIComponent(
+        workspace.id,
+      )}&projectId=${encodeURIComponent(
+        selectedProjectId,
+      )}&minScore=0&limit=100`,
+    )
+      .then((response) => {
+        const matchedStories = readMatches(response).filter(
+          (match) =>
+            match.project_id === selectedProjectId &&
+            Array.isArray(match.matched_keywords) &&
+            match.matched_keywords.length > 0,
+        )
+
+        setMatches(matchedStories)
+
+        const initialMatchId =
+          requestedMatchId &&
+            matchedStories.some((match) => match.id === requestedMatchId)
+            ? requestedMatchId
+            : (matchedStories[0]?.id ?? null)
+
+        setSelectedMatchId(initialMatchId)
+
+        if (initialMatchId) {
+          setSearchParams(
+            { projectId: selectedProjectId, matchId: initialMatchId },
+            { replace: true },
+          )
+        } else {
+          setSearchParams({ projectId: selectedProjectId }, { replace: true })
+        }
+      })
+      .catch((err) => {
+        setMatches([])
+        setSelectedMatchId(null)
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'Failed to load keyword-matched stories.',
+        )
+      })
+      .finally(() => setLoading(false))
+  }, [
+    workspace?.id,
+    selectedProjectId,
+    // requestedMatchId and setSearchParams intentionally excluded — both get
+    // touched by handleMatchSelect on every click, which was re-triggering
+    // this fetch (and the loading skeleton) just from selecting a story.
+  ])
+
+  const selectedMatch = useMemo(
+    () => matches.find((match) => match.id === selectedMatchId) ?? null,
+    [matches, selectedMatchId],
+  )
+
+  const handleProjectChange = (projectId: string) => {
+    setSelectedProjectId(projectId)
+    setSelectedMatchId(null)
+    setResult(null)
+    setSearchParams({ projectId }, { replace: true })
+  }
+
+  const handleMatchSelect = (matchId: string) => {
+    setSelectedMatchId(matchId)
+    setResult(null)
+
+    if (selectedProjectId) {
+      setSearchParams(
+        { projectId: selectedProjectId, matchId },
+        { replace: true },
+      )
+    }
+  }
+
+  const handleGenerate = async () => {
+    if (!selectedMatchId) return
+
+    setGenerating(true)
+    setError(null)
+    setResult(null)
+
+    try {
+      const promoted = await api.post<PromoteResponse>(
+        `/api/matches/${selectedMatchId}/promote`,
+      )
+
+      const generated = await api.post<{
+        version: { content: DirectionContent }
+      }>('/api/creative-lab/generate', {
+        opportunityId: promoted.opportunity.id,
+        userInstructions: instructions.trim() || undefined,
+      })
+
+      setResult(generated.version.content)
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Generation failed. Please try again.',
+      )
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  return (
+    <div className="min-h-full min-w-0 overflow-x-hidden pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+        <section className="mb-6 rounded-2xl border-t-2 border-t-[#0B5FFF] bg-surface-container-low p-4 sm:mb-8 sm:p-6 lg:mb-10 lg:p-7">
+          <span className="mb-2 block font-label-caps text-label-caps text-[#0B5FFF]">
+            Creative Lab
+          </span>
+          <h2 className="font-headline-lg text-[28px] leading-tight text-ink sm:text-headline-lg">
+            Turn a keyword-matched story into a PR direction
+          </h2>
+          <p className="mt-2 max-w-3xl font-body-sm text-body-sm text-slate">
+            Only stories matching the selected project’s keywords appear here.
+            All collected feed stories can continue to appear on the dashboard.
+          </p>
+
+          {projects.length > 0 && (
+            <select
+              value={selectedProjectId ?? ''}
+              onChange={(event) => handleProjectChange(event.target.value)}
+              className="mt-4 rounded-xl bg-canvas px-4 py-2.5 font-body-sm text-body-sm outline-none ring-1 ring-border focus:ring-2 focus:ring-[#0B5FFF]/30"
+            >
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </section>
+
+        {error && (
+          <div
+            className="mb-6 rounded-xl bg-error/10 px-4 py-3 font-body-sm text-body-sm text-error"
+            role="alert"
+          >
+            {error}
+          </div>
+        )}
+
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
+          <div className="order-1 min-w-0 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-section-header text-section-header text-ink">
+                Keyword-matched stories
+              </h3>
+              {!loading && (
+                <span className="font-metadata text-metadata text-slate">
+                  {matches.length} matched
+                </span>
+              )}
+            </div>
+
+            {loading && (
+              <div className="space-y-4">
+                <div className="h-32 animate-pulse rounded-2xl bg-surface-container-low" />
+                <div className="h-32 animate-pulse rounded-2xl bg-surface-container-low" />
+              </div>
+            )}
+
+            {!loading && matches.length === 0 && (
+              <div className="rounded-2xl bg-surface-container-low p-6">
+                <p className="font-body-sm text-body-sm text-slate">
+                  No keyword-matched stories are available for this project yet.
+                </p>
+                <p className="mt-2 font-metadata text-metadata text-slate">
+                  Confirm the project has keywords, its RSS source is connected,
+                  and feed matching has run.
+                </p>
+              </div>
+            )}
+
+            {!loading &&
+              matches.map((match) => {
+              const article = getArticle(match)
+              const isSelected = match.id === selectedMatchId
+
+              return (
+                <button
+                  key={match.id}
+                  type="button"
+                  onClick={() => handleMatchSelect(match.id)}
+                  className={`block w-full rounded-2xl p-5 text-left ring-1 transition-colors ${isSelected
+                    ? 'bg-surface-container-low ring-[#0B5FFF]'
+                    : 'bg-canvas ring-border hover:bg-surface-container-low/60'
+                    }`}
+                >
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#0B5FFF]/10 px-2.5 py-1 font-label-caps text-[10px] text-[#0B5FFF]">
+                      {match.relevance_score}% relevance
+                    </span>
+                    {match.is_time_sensitive && (
+                      <span className="rounded-full bg-error/10 px-2.5 py-1 font-label-caps text-[10px] text-error">
+                        Time-sensitive
+                      </span>
+                    )}
+                    {article?.publication && (
+                      <span className="font-metadata text-metadata text-slate">
+                        {article.publication}
+                      </span>
+                    )}
+                  </div>
+
+                  <h4 className="font-section-header text-[16px] text-ink">
+                    {article?.headline ?? '(untitled story)'}
+                  </h4>
+
+                  {article?.excerpt && (
+                    <p className="mt-1 line-clamp-2 font-body-sm text-body-sm text-slate">
+                      {article.excerpt}
+                    </p>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {match.matched_keywords.map((keyword) => (
+                      <span
+                        key={keyword}
+                        className="rounded-full bg-semantic-keyword/10 px-2.5 py-1 font-metadata text-metadata text-ink"
+                      >
+                        #{keyword}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="order-2 min-w-0 space-y-6">
+            <div className="rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-6 lg:p-7">
+              <h3 className="mb-5 flex items-center gap-2 font-section-header text-section-header text-ink">
+                <span className="material-symbols-outlined text-[19px] text-[#0B5FFF]">
+                  edit_square
+                </span>
+                Campaign Architect
+              </h3>
+
+              {selectedMatch && (
+                <div className="mb-5 rounded-xl bg-surface-container-low p-4">
+                  <p className="font-label-caps text-label-caps text-slate">
+                    Selected story
+                  </p>
+                  <p className="mt-1 font-body-sm text-body-sm font-semibold text-ink">
+                    {getArticle(selectedMatch)?.headline ?? '(untitled story)'}
+                  </p>
+                </div>
+              )}
+
+              <label className="mb-2 block font-label-caps text-label-caps text-slate">
+                Additional instructions (optional)
+              </label>
+              <textarea
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
+                rows={3}
+                placeholder="Any specific angle, audience, or tone to steer toward…"
+                className="mb-5 w-full rounded-xl bg-surface-container-low p-3 font-body-sm text-body-sm outline-none focus:ring-2 focus:ring-[#0B5FFF]/30"
+              />
+
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={!selectedMatch || generating}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-4 py-3.5 font-body-sm text-body-sm font-semibold text-white transition-all hover:bg-[#0B5FFF] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {generating ? (
+                  <>
+                    <span className="material-symbols-outlined animate-spin text-[19px]">
+                      autorenew
+                    </span>
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    Generate PR Direction
+                    <span className="material-symbols-outlined text-[19px]">
+                      bolt
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {result && (
+              <div className="space-y-5 rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-6 lg:p-7">
+                <div>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-[#0B5FFF]">Angle</h4>
+                  <p className="font-body-sm text-body-sm text-ink">{result.angle}</p>
+                </div>
+                <div>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">Why relevant now</h4>
+                  <p className="font-body-sm text-body-sm text-ink">{result.whyRelevantNow}</p>
+                </div>
+                <div>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">Reactive commentary</h4>
+                  <p className="font-body-sm text-body-sm text-ink">{result.reactiveCommentary}</p>
+                </div>
+                <div>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">Proactive pitch</h4>
+                  <p className="font-body-sm text-body-sm text-ink">{result.proactivePitch}</p>
+                </div>
+
+                {result.talkingPoints?.length > 0 && (
+                  <div>
+                    <h4 className="mb-2 font-label-caps text-label-caps text-slate">Talking points</h4>
+                    <ul className="space-y-1.5">
+                      {result.talkingPoints.map((point) => (
+                        <li key={point} className="flex items-start gap-2 font-body-sm text-body-sm text-ink">
+                          <span className="material-symbols-outlined shrink-0 text-[16px] text-[#0B5FFF]">
+                            check_circle
+                          </span>
+                          {point}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {result.claimsNeedingVerification?.length > 0 && (
+                  <div className="rounded-xl bg-error/5 p-4">
+                    <h4 className="mb-2 font-label-caps text-label-caps text-error">
+                      Claims needing verification
+                    </h4>
+                    <ul className="space-y-1 font-body-sm text-body-sm text-ink">
+                      {result.claimsNeedingVerification.map((claim) => (
+                        <li key={claim}>{claim}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
