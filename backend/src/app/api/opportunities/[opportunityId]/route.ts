@@ -32,8 +32,13 @@ export async function GET(request: Request, { params }: Params) {
     if (error) throw error
     if (!opportunity) throw new ApiError(404, 'Opportunity not found')
 
-    const match = Array.isArray(opportunity.article_matches) ? opportunity.article_matches[0] : opportunity.article_matches
-    const article = match?.articles
+    const match = Array.isArray(opportunity.article_matches)
+      ? opportunity.article_matches[0]
+      : opportunity.article_matches
+
+    const article = Array.isArray(match?.articles)
+      ? match.articles[0]
+      : match?.articles
 
     return NextResponse.json({
       id: opportunity.id,
