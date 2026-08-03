@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
-import { supabase } from '../lib/Supabaseclient'
+import { supabase } from '../lib/supabaseClient'
 import { api } from '../lib/api'
 
 type Workspace = {
