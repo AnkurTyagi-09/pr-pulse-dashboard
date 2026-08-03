@@ -2,6 +2,8 @@
 const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173'
 
 const nextConfig = {
+  serverExternalPackages: ['onnxruntime-node'],
+
   async headers() {
     return [
       {
