@@ -1,8 +1,24 @@
+import { NavLink } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
+
 type TopNavProps = {
   onMenuClick: () => void
 }
 
 export default function TopNav({ onMenuClick }: TopNavProps) {
+  const { user, workspace, loading } = useAuth()
+
+  const displayName =
+    (user?.user_metadata?.full_name as string | undefined) || user?.email?.split('@')[0] || 'Account'
+  const avatarUrl = user?.user_metadata?.avatar_url as string | undefined
+  const initials =
+    displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'U'
+
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center gap-3 border-b border-black/5 bg-canvas/95 px-3 backdrop-blur-md sm:px-5 md:left-[240px] md:px-8">
       <button
@@ -29,10 +45,14 @@ export default function TopNav({ onMenuClick }: TopNavProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-4 lg:gap-6">
-        <div className="hidden items-center gap-2 font-metadata text-metadata text-slate lg:flex">
-          <span className="h-1.5 w-1.5 rounded-full bg-semantic-saved" />
-          <span>Synced 2m ago</span>
-        </div>
+        {workspace && (
+          <div className="hidden items-center gap-2 font-metadata text-metadata text-slate lg:flex">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${loading ? 'bg-slate/40' : 'bg-semantic-saved'}`}
+            />
+            <span className="max-w-[160px] truncate">{workspace.name}</span>
+          </div>
+        )}
 
         <button
           type="button"
@@ -42,13 +62,26 @@ export default function TopNav({ onMenuClick }: TopNavProps) {
           <span className="material-symbols-outlined text-[22px]">notifications</span>
         </button>
 
-        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-black/5">
-          <img
-            className="h-full w-full object-cover"
-            alt="User avatar"
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuAP84eBOyW1x4d0ADcD9WY15BxrA_MsJWp2Ci-yZQW7F4aFUPW0BRrrlaATbOUS32vywrGtW9arVBk83K2qNE2QKUoKr6XN7zd3LB-0G1UwxCLqX9oBgfYVgDTbsjEqHGgGIaH6q7uWzUBRiSf4HnusZZ7mzd8ZJLyasid9vo7KBDEWzmymjA-Md2UL-AK4ZFqYnQ0Eb-R78fSHp4thGfxfo1WIDuA0sisE6zZ3pw2usGDB85TMZFeG"
+        {user ? (
+          <NavLink
+            to="/settings"
+            aria-label="Account settings"
+            className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-[#0B5FFF] ring-1 ring-black/5"
+          >
+            {avatarUrl ? (
+              <img className="h-full w-full object-cover" alt={displayName} src={avatarUrl} />
+            ) : (
+              <span className="flex h-full w-full items-center justify-center text-xs font-bold text-white">
+                {initials}
+              </span>
+            )}
+          </NavLink>
+        ) : (
+          <div
+            className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-surface-container-low ring-1 ring-black/5"
+            aria-hidden="true"
           />
-        </div>
+        )}
       </div>
     </header>
   )
