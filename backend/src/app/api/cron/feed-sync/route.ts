@@ -23,10 +23,16 @@ export async function GET(request: Request) {
     const syncResults = await runFeedSync()
     const matchResults = await runArticleMatching()
 
+    // Keep this response small — cron-job.org (and similar schedulers) cap
+    // response size and will mark the run "failed" if it's exceeded, even
+    // though the sync itself already completed successfully by this point.
+    // Full per-feed detail already lives in feed_sync_logs / article_matches,
+    // so there's no need to echo it back here.
     return NextResponse.json({
       ok: true,
       feedsSynced: syncResults.length,
-      syncResults,
+      feedsFailed: syncResults.filter((r) => r.status === 'failed').length,
+      newItems: syncResults.reduce((sum, r) => sum + r.newItems, 0),
       ...matchResults,
     })
   } catch (err) {
