@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createSupabaseServerClient, requireUser, withErrorHandling } from '@/lib/auth'
+import { updateMonitoringStatus } from '@/lib/projects/updateMonitoringStatus'
 
 const assignSchema = z.object({ feedSourceId: z.string().uuid() })
 type Params = { params: { projectId: string } }
@@ -37,6 +38,7 @@ export async function POST(request: Request, { params }: Params) {
       .single()
 
     if (error) throw error
+    await updateMonitoringStatus(supabase, params.projectId)
     return NextResponse.json({ source: data }, { status: 201 })
   })
 }

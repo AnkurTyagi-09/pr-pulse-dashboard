@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createSupabaseServerClient, requireUser, withErrorHandling } from '@/lib/auth'
+import { updateMonitoringStatus } from '@/lib/projects/updateMonitoringStatus'
 
 const createSchema = z.object({ keyword: z.string().min(1).max(100), weight: z.number().int().min(1).max(10).optional() })
 
@@ -29,6 +30,7 @@ export async function POST(request: Request, { params }: Params) {
       .select()
       .single()
     if (error) throw error
+    await updateMonitoringStatus(supabase, params.projectId)
     return NextResponse.json({ keyword: data }, { status: 201 })
   })
 }
