@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api, ApiError } from '../lib/api'
 
@@ -26,6 +26,8 @@ type ProjectHealth = {
   savedOpportunities: number
   lastSuccessfulSync: string | null
 }
+
+type ProjectKeyword = { id: string; keyword: string; weight: number }
 
 const statusLabel: Record<ProjectHealth['status'], { label: string; dot: string }> = {
   active: { label: 'Monitoring active', dot: 'bg-semantic-saved' },
@@ -57,6 +59,7 @@ function parseKeywords(value: string) {
 export default function Projects() {
   const { workspace } = useAuth()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [projects, setProjects] = useState<Project[]>([])
   const [health, setHealth] = useState<Record<string, ProjectHealth>>({})
   const [loading, setLoading] = useState(true)
@@ -66,6 +69,27 @@ export default function Projects() {
   const [newKeywords, setNewKeywords] = useState('')
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  // Editing keywords for an existing project (separate from the "new
+  // project" create form above).
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
+  const [editKeywords, setEditKeywords] = useState<ProjectKeyword[]>([])
+  const [editKeywordsLoading, setEditKeywordsLoading] = useState(false)
+  const [editKeywordsError, setEditKeywordsError] = useState<string | null>(null)
+  const [newEditKeyword, setNewEditKeyword] = useState('')
+  const [addingKeyword, setAddingKeyword] = useState(false)
+  const [removingKeywordId, setRemovingKeywordId] = useState<string | null>(null)
+
+  // Deep link from Dashboard's "Create Project" button (/projects?create=true).
+  useEffect(() => {
+    if (searchParams.get('create') === 'true') {
+      setShowCreateForm(true)
+      const next = new URLSearchParams(searchParams)
+      next.delete('create')
+      setSearchParams(next, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const loadProjects = async () => {
     if (!workspace) return
@@ -173,6 +197,64 @@ export default function Projects() {
       }
     } finally {
       setCreating(false)
+    }
+  }
+
+  const openEditKeywords = async (project: Project) => {
+    setEditingProject(project)
+    setEditKeywordsError(null)
+    setNewEditKeyword('')
+    setEditKeywordsLoading(true)
+    try {
+      const { keywords } = await api.get<{ keywords: ProjectKeyword[] }>(`/api/projects/${project.id}/keywords`)
+      setEditKeywords(keywords)
+    } catch (err) {
+      setEditKeywordsError(err instanceof ApiError ? err.message : 'Failed to load keywords.')
+    } finally {
+      setEditKeywordsLoading(false)
+    }
+  }
+
+  const closeEditKeywords = () => {
+    setEditingProject(null)
+    setEditKeywords([])
+    setEditKeywordsError(null)
+  }
+
+  const addEditKeyword = async (event: FormEvent) => {
+    event.preventDefault()
+    const keyword = newEditKeyword.trim()
+    if (!editingProject || !keyword) return
+
+    setAddingKeyword(true)
+    setEditKeywordsError(null)
+    try {
+      const { keyword: created } = await api.post<{ keyword: ProjectKeyword }>(
+        `/api/projects/${editingProject.id}/keywords`,
+        { keyword, weight: 1 },
+      )
+      setEditKeywords((current) => [...current, created])
+      setNewEditKeyword('')
+    } catch (err) {
+      setEditKeywordsError(err instanceof ApiError ? err.message : 'Failed to add keyword.')
+    } finally {
+      setAddingKeyword(false)
+    }
+  }
+
+  const removeEditKeyword = async (keywordId: string) => {
+    if (!editingProject) return
+    setRemovingKeywordId(keywordId)
+    setEditKeywordsError(null)
+    const previous = editKeywords
+    setEditKeywords((current) => current.filter((k) => k.id !== keywordId))
+    try {
+      await api.delete(`/api/projects/${editingProject.id}/keywords/${keywordId}`)
+    } catch (err) {
+      setEditKeywords(previous)
+      setEditKeywordsError(err instanceof ApiError ? err.message : 'Failed to remove keyword.')
+    } finally {
+      setRemovingKeywordId(null)
     }
   }
 
@@ -288,6 +370,17 @@ export default function Projects() {
               >
                 <button
                   type="button"
+                  onClick={() => void openEditKeywords(project)}
+                  disabled={isDeleting}
+                  title="Edit keywords"
+                  aria-label={`Edit keywords for ${project.name}`}
+                  className="absolute right-12 top-4 z-10 rounded-full p-1.5 text-slate opacity-0 transition-colors hover:bg-[#0B5FFF]/10 hover:text-[#0B5FFF] focus:opacity-100 disabled:opacity-50 group-hover:opacity-100"
+                >
+                  <span className="material-symbols-outlined text-[18px]">edit</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => void handleDelete(project)}
                   disabled={isDeleting}
                   title="Delete project"
@@ -362,6 +455,87 @@ export default function Projects() {
           })}
         </div>
       </div>
+
+      {editingProject && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+          onClick={closeEditKeywords}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-canvas p-5 sm:rounded-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-section-header text-section-header text-ink">Edit keywords</h3>
+                <p className="mt-1 font-body-sm text-body-sm text-slate">{editingProject.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditKeywords}
+                aria-label="Close"
+                className="shrink-0 rounded-full p-2 text-slate hover:bg-surface-container-low hover:text-ink"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            {editKeywordsError && (
+              <div className="mb-4 rounded-xl bg-error/10 px-4 py-3 font-body-sm text-body-sm text-error">
+                {editKeywordsError}
+              </div>
+            )}
+
+            {editKeywordsLoading ? (
+              <div className="flex flex-wrap gap-2">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-8 w-24 animate-pulse rounded-full bg-surface-container-low" />
+                ))}
+              </div>
+            ) : editKeywords.length === 0 ? (
+              <p className="font-body-sm text-body-sm text-slate">No keywords yet — add one below.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {editKeywords.map((kw) => (
+                  <span
+                    key={kw.id}
+                    className="flex items-center gap-1.5 rounded-full bg-surface-container-low py-1.5 pl-3 pr-1.5 font-body-sm text-body-sm text-ink"
+                  >
+                    {kw.keyword}
+                    <button
+                      type="button"
+                      onClick={() => void removeEditKeyword(kw.id)}
+                      disabled={removingKeywordId === kw.id}
+                      aria-label={`Remove ${kw.keyword}`}
+                      className="rounded-full p-0.5 text-slate transition-colors hover:bg-error/10 hover:text-error disabled:opacity-50"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">
+                        {removingKeywordId === kw.id ? 'sync' : 'close'}
+                      </span>
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={addEditKeyword} className="mt-5 flex gap-2">
+              <input
+                value={newEditKeyword}
+                onChange={(e) => setNewEditKeyword(e.target.value)}
+                placeholder="Add a keyword…"
+                className="min-w-0 flex-1 rounded-xl bg-surface-container-low px-4 py-2.5 font-body-sm text-body-sm outline-none focus:ring-2 focus:ring-[#0B5FFF]/30"
+              />
+              <button
+                type="submit"
+                disabled={addingKeyword || !newEditKeyword.trim()}
+                className="shrink-0 rounded-full bg-ink px-5 py-2.5 font-body-sm text-body-sm font-semibold text-white hover:bg-[#0B5FFF] disabled:opacity-50"
+              >
+                {addingKeyword ? 'Adding…' : 'Add'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -286,6 +286,8 @@ export default function Dashboard() {
               )}
             </div>
             <button
+              type="button"
+              onClick={() => navigate('/projects?create=true')}
               className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 font-body-sm text-body-sm font-semibold text-white transition-colors sm:w-auto sm:shrink-0"
               style={{ backgroundColor: ACCENT }}
               onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = ACCENT_DEEP)}
