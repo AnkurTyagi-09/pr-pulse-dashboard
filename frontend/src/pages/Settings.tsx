@@ -90,7 +90,7 @@ export default function Settings() {
           setDateRange(res.preferences.default_dashboard_period)
         }
       })
-      .catch(() => {})
+      .catch(() => { })
   }, [workspace])
 
   useEffect(() => {
@@ -262,19 +262,17 @@ export default function Settings() {
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`relative flex shrink-0 items-center gap-2.5 rounded-full px-4 py-2.5 text-left font-body-sm text-body-sm transition-colors lg:w-full lg:shrink ${
-                      isActive
-                        ? 'bg-ink font-semibold text-white lg:bg-surface-container-low lg:text-ink'
-                        : 'text-slate hover:bg-surface-container-low'
-                    }`}
+                    className={`relative flex shrink-0 items-center gap-2.5 rounded-full px-4 py-2.5 text-left font-body-sm text-body-sm transition-colors lg:w-full lg:shrink ${isActive
+                      ? 'bg-ink font-semibold text-white lg:bg-surface-container-low lg:text-ink'
+                      : 'text-slate hover:bg-surface-container-low'
+                      }`}
                   >
                     {isActive && (
                       <span className="absolute left-0 top-1/2 hidden h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#0B5FFF] lg:block" />
                     )}
                     <span
-                      className={`material-symbols-outlined shrink-0 text-[19px] ${
-                        isActive ? 'text-white lg:text-[#0B5FFF]' : ''
-                      }`}
+                      className={`material-symbols-outlined shrink-0 text-[19px] ${isActive ? 'text-white lg:text-[#0B5FFF]' : ''
+                        }`}
                     >
                       {tab.icon}
                     </span>
@@ -338,19 +336,25 @@ export default function Settings() {
 
                   <SettingRow
                     title="Relevance filter"
-                    description={`Hide low-confidence mentions below the selected AI relevance threshold for ${
-                      projects.find((p) => p.id === selectedProjectId)?.name ?? 'this project'
-                    }.${monitoringSaving ? ' Saving…' : ''}`}
+                    description={`Hide low-confidence mentions below the selected AI relevance threshold for ${projects.find((p) => p.id === selectedProjectId)?.name ?? 'this project'
+                      }.${monitoringSaving ? ' Saving…' : ''}`}
                   >
                     <div className="flex w-full items-center gap-4 sm:w-56">
                       <input
                         value={relevance}
-                        onChange={(event) => setRelevance(Number(event.target.value))}
-                        onMouseUp={() => saveMonitoringSettings({ relevance_threshold: relevance })}
-                        onTouchEnd={() => saveMonitoringSettings({ relevance_threshold: relevance })}
+                        onChange={(event) => {
+                          const value = Number(event.currentTarget.value)
+                          setRelevance(value)
+                        }}
+                        onPointerUp={(event) => {
+                          const value = Number(event.currentTarget.value)
+                          setRelevance(value)
+                          void saveMonitoringSettings({ relevance_threshold: value })
+                        }}
                         type="range"
                         min={0}
                         max={100}
+                        step={1}
                         disabled={monitoringLoading || !selectedProjectId}
                         aria-label="Signal relevance threshold"
                         className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#0B5FFF] disabled:opacity-50"
@@ -373,11 +377,10 @@ export default function Settings() {
                           key={option}
                           type="button"
                           onClick={() => setRefreshPref(option)}
-                          className={`rounded-full px-4 py-2 font-metadata text-metadata font-semibold transition-colors ${
-                            refreshPref === option
-                              ? 'bg-[#0B5FFF]/10 text-[#0B5FFF] ring-1 ring-[#0B5FFF]/30'
-                              : 'bg-surface-container-low text-slate hover:text-ink'
-                          }`}
+                          className={`rounded-full px-4 py-2 font-metadata text-metadata font-semibold transition-colors ${refreshPref === option
+                            ? 'bg-[#0B5FFF]/10 text-[#0B5FFF] ring-1 ring-[#0B5FFF]/30'
+                            : 'bg-surface-container-low text-slate hover:text-ink'
+                            }`}
                         >
                           {option}
                         </button>
@@ -777,14 +780,12 @@ function Toggle({
       className="flex min-w-0 items-center gap-3 text-left"
     >
       <span
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-          checked ? 'bg-[#0B5FFF]' : 'bg-border'
-        }`}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-[#0B5FFF]' : 'bg-border'
+          }`}
       >
         <span
-          className={`absolute left-[2px] top-[2px] h-5 w-5 rounded-full bg-white transition-transform ${
-            checked ? 'translate-x-5' : ''
-          }`}
+          className={`absolute left-[2px] top-[2px] h-5 w-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : ''
+            }`}
         />
       </span>
       <span className="font-metadata text-metadata text-slate">{label}</span>
@@ -817,9 +818,8 @@ function ActionRow({
     <div className="flex flex-col gap-5 p-4 sm:p-6 md:flex-row md:items-center md:justify-between lg:p-7">
       <div className="flex min-w-0 gap-3 sm:gap-4">
         <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-            danger ? 'bg-error/10 text-error' : 'bg-surface-container-low text-ink'
-          }`}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${danger ? 'bg-error/10 text-error' : 'bg-surface-container-low text-ink'
+            }`}
         >
           <span className="material-symbols-outlined text-[19px]">{icon}</span>
         </div>
@@ -832,11 +832,10 @@ function ActionRow({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className={`w-full shrink-0 rounded-full px-6 py-2.5 font-body-sm text-body-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${
-          danger
-            ? 'text-error ring-1 ring-error hover:bg-error hover:text-white'
-            : 'ring-1 ring-border hover:bg-surface-container-low'
-        }`}
+        className={`w-full shrink-0 rounded-full px-6 py-2.5 font-body-sm text-body-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${danger
+          ? 'text-error ring-1 ring-error hover:bg-error hover:text-white'
+          : 'ring-1 ring-border hover:bg-surface-container-low'
+          }`}
       >
         {buttonLabel}
       </button>

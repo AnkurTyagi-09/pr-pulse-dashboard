@@ -20,6 +20,7 @@ type Match = {
   relevance_score: number
   matched_keywords: string[]
   matched_entities?: string[]
+  is_priority_publication?: boolean
   is_time_sensitive?: boolean
   created_at: string
   articles?: Article | null
@@ -28,7 +29,13 @@ type Match = {
 
 type MatchesResponse =
   | Match[]
-  | { matches?: Match[]; signalFeed?: Match[]; data?: Match[] }
+  | {
+    matches?: Match[]
+    signalFeed?: Match[]
+    data?: Match[]
+    relevanceThreshold?: number
+    monitoringEnabled?: boolean
+  }
 
 type DirectionContent = {
   angle: string
@@ -64,13 +71,18 @@ function getArticle(match: Match): Article | null {
 export default function CreativeLab() {
   const { workspace } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
+
   const requestedProjectId = searchParams.get('projectId')
   const requestedMatchId = searchParams.get('matchId')
 
   const [projects, setProjects] = useState<Project[]>([])
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
+  const [selectedProjectId, setSelectedProjectId] =
+    useState<string | null>(null)
   const [matches, setMatches] = useState<Match[]>([])
-  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null)
+  const [selectedMatchId, setSelectedMatchId] =
+    useState<string | null>(null)
+  const [relevanceThreshold, setRelevanceThreshold] = useState(60)
+  const [monitoringEnabled, setMonitoringEnabled] = useState(true)
   const [instructions, setInstructions] = useState('')
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -79,28 +91,43 @@ export default function CreativeLab() {
 
   useEffect(() => {
     if (!workspace) return
+
     setError(null)
 
     api
-      .get<{ projects: Project[] }>(`/api/projects?workspaceId=${workspace.id}`)
+      .get<{ projects: Project[] }>(
+        `/api/projects?workspaceId=${workspace.id}`,
+      )
       .then((response) => {
         const availableProjects = response.projects ?? []
         setProjects(availableProjects)
 
         const initialProjectId =
           requestedProjectId &&
-            availableProjects.some((project) => project.id === requestedProjectId)
+            availableProjects.some(
+              (project) => project.id === requestedProjectId,
+            )
             ? requestedProjectId
-            : (availableProjects[0]?.id ?? null)
+            : availableProjects[0]?.id ?? null
 
         setSelectedProjectId(initialProjectId)
 
-        if (initialProjectId && initialProjectId !== requestedProjectId) {
-          setSearchParams({ projectId: initialProjectId }, { replace: true })
+        if (
+          initialProjectId &&
+          initialProjectId !== requestedProjectId
+        ) {
+          setSearchParams(
+            { projectId: initialProjectId },
+            { replace: true },
+          )
         }
       })
       .catch((err) => {
-        setError(err instanceof ApiError ? err.message : 'Failed to load projects.')
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'Failed to load projects.',
+        )
       })
   }, [workspace?.id, requestedProjectId])
 
@@ -116,60 +143,78 @@ export default function CreativeLab() {
     setError(null)
     setResult(null)
 
-    api.get<MatchesResponse>(
-      `/api/matches?workspaceId=${encodeURIComponent(
-        workspace.id,
-      )}&projectId=${encodeURIComponent(
-        selectedProjectId,
-      )}&minScore=0&limit=100`,
-    )
+    api
+      .get<MatchesResponse>(
+        `/api/matches?workspaceId=${encodeURIComponent(
+          workspace.id,
+        )}&projectId=${encodeURIComponent(
+          selectedProjectId,
+        )}&limit=100`,
+      )
       .then((response) => {
         const matchedStories = readMatches(response).filter(
-          (match) =>
-            match.project_id === selectedProjectId &&
-            Array.isArray(match.matched_keywords) &&
-            match.matched_keywords.length > 0,
+          (match) => match.project_id === selectedProjectId,
         )
+
+        if (
+          !Array.isArray(response) &&
+          typeof response.relevanceThreshold === 'number'
+        ) {
+          setRelevanceThreshold(response.relevanceThreshold)
+        }
+
+        if (
+          !Array.isArray(response) &&
+          typeof response.monitoringEnabled === 'boolean'
+        ) {
+          setMonitoringEnabled(response.monitoringEnabled)
+        } else {
+          setMonitoringEnabled(true)
+        }
 
         setMatches(matchedStories)
 
         const initialMatchId =
           requestedMatchId &&
-            matchedStories.some((match) => match.id === requestedMatchId)
+            matchedStories.some(
+              (match) => match.id === requestedMatchId,
+            )
             ? requestedMatchId
-            : (matchedStories[0]?.id ?? null)
+            : matchedStories[0]?.id ?? null
 
         setSelectedMatchId(initialMatchId)
 
         if (initialMatchId) {
           setSearchParams(
-            { projectId: selectedProjectId, matchId: initialMatchId },
+            {
+              projectId: selectedProjectId,
+              matchId: initialMatchId,
+            },
             { replace: true },
           )
         } else {
-          setSearchParams({ projectId: selectedProjectId }, { replace: true })
+          setSearchParams(
+            { projectId: selectedProjectId },
+            { replace: true },
+          )
         }
       })
       .catch((err) => {
         setMatches([])
         setSelectedMatchId(null)
+
         setError(
           err instanceof ApiError
             ? err.message
-            : 'Failed to load keyword-matched stories.',
+            : 'Failed to load relevant stories.',
         )
       })
       .finally(() => setLoading(false))
-  }, [
-    workspace?.id,
-    selectedProjectId,
-    // requestedMatchId and setSearchParams intentionally excluded — both get
-    // touched by handleMatchSelect on every click, which was re-triggering
-    // this fetch (and the loading skeleton) just from selecting a story.
-  ])
+  }, [workspace?.id, selectedProjectId])
 
   const selectedMatch = useMemo(
-    () => matches.find((match) => match.id === selectedMatchId) ?? null,
+    () =>
+      matches.find((match) => match.id === selectedMatchId) ?? null,
     [matches, selectedMatchId],
   )
 
@@ -177,7 +222,12 @@ export default function CreativeLab() {
     setSelectedProjectId(projectId)
     setSelectedMatchId(null)
     setResult(null)
-    setSearchParams({ projectId }, { replace: true })
+    setRelevanceThreshold(60)
+
+    setSearchParams(
+      { projectId },
+      { replace: true },
+    )
   }
 
   const handleMatchSelect = (matchId: string) => {
@@ -186,7 +236,10 @@ export default function CreativeLab() {
 
     if (selectedProjectId) {
       setSearchParams(
-        { projectId: selectedProjectId, matchId },
+        {
+          projectId: selectedProjectId,
+          matchId,
+        },
         { replace: true },
       )
     }
@@ -226,22 +279,34 @@ export default function CreativeLab() {
   return (
     <div className="min-h-full min-w-0 overflow-x-hidden pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+
         <section className="mb-6 rounded-2xl border-t-2 border-t-[#0B5FFF] bg-surface-container-low p-4 sm:mb-8 sm:p-6 lg:mb-10 lg:p-7">
           <span className="mb-2 block font-label-caps text-label-caps text-[#0B5FFF]">
             Creative Lab
           </span>
+
           <h2 className="font-headline-lg text-[28px] leading-tight text-ink sm:text-headline-lg">
-            Turn a keyword-matched story into a PR direction
+            Turn a relevant story into a PR direction
           </h2>
+
           <p className="mt-2 max-w-3xl font-body-sm text-body-sm text-slate">
-            Only stories matching the selected project’s keywords appear here.
-            All collected feed stories can continue to appear on the dashboard.
+            Showing stories for the selected project with a relevance score of{' '}
+            <span className="font-semibold text-[#0B5FFF]">
+              {relevanceThreshold}%
+            </span>{' '}
+            or higher.
+          </p>
+
+          <p className="mt-1 max-w-3xl font-metadata text-metadata text-slate">
+            Change this threshold from Settings → Monitoring → Relevance filter.
           </p>
 
           {projects.length > 0 && (
             <select
               value={selectedProjectId ?? ''}
-              onChange={(event) => handleProjectChange(event.target.value)}
+              onChange={(event) =>
+                handleProjectChange(event.target.value)
+              }
               className="mt-4 rounded-xl bg-canvas px-4 py-2.5 font-body-sm text-body-sm outline-none ring-1 ring-border focus:ring-2 focus:ring-[#0B5FFF]/30"
             >
               {projects.map((project) => (
@@ -262,12 +327,24 @@ export default function CreativeLab() {
           </div>
         )}
 
+        {!monitoringEnabled && !loading && (
+          <div className="mb-6 rounded-2xl bg-surface-container-low p-5 ring-1 ring-border">
+            <p className="font-body-sm font-semibold text-ink">
+              Monitoring is disabled for this project.
+            </p>
+            <p className="mt-1 font-metadata text-metadata text-slate">
+              Enable project monitoring from Settings to receive relevant stories.
+            </p>
+          </div>
+        )}
+
         <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
           <div className="order-1 min-w-0 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-section-header text-section-header text-ink">
-                Keyword-matched stories
+                Relevant stories
               </h3>
+
               {!loading && (
                 <span className="font-metadata text-metadata text-slate">
                   {matches.length} matched
@@ -282,72 +359,91 @@ export default function CreativeLab() {
               </div>
             )}
 
-            {!loading && matches.length === 0 && (
-              <div className="rounded-2xl bg-surface-container-low p-6">
-                <p className="font-body-sm text-body-sm text-slate">
-                  No keyword-matched stories are available for this project yet.
-                </p>
-                <p className="mt-2 font-metadata text-metadata text-slate">
-                  Confirm the project has keywords, its RSS source is connected,
-                  and feed matching has run.
-                </p>
-              </div>
-            )}
+            {!loading &&
+              monitoringEnabled &&
+              matches.length === 0 && (
+                <div className="rounded-2xl bg-surface-container-low p-6">
+                  <p className="font-body-sm text-body-sm text-slate">
+                    No stories currently meet the {relevanceThreshold}% relevance filter.
+                  </p>
+                  <p className="mt-2 font-metadata text-metadata text-slate">
+                    Lower the Relevance filter in Settings, or wait for new RSS stories to be collected and scored.
+                  </p>
+                </div>
+              )}
 
             {!loading &&
               matches.map((match) => {
-              const article = getArticle(match)
-              const isSelected = match.id === selectedMatchId
+                const article = getArticle(match)
+                const isSelected =
+                  match.id === selectedMatchId
 
-              return (
-                <button
-                  key={match.id}
-                  type="button"
-                  onClick={() => handleMatchSelect(match.id)}
-                  className={`block w-full rounded-2xl p-5 text-left ring-1 transition-colors ${isSelected
-                    ? 'bg-surface-container-low ring-[#0B5FFF]'
-                    : 'bg-canvas ring-border hover:bg-surface-container-low/60'
-                    }`}
-                >
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-[#0B5FFF]/10 px-2.5 py-1 font-label-caps text-[10px] text-[#0B5FFF]">
-                      {match.relevance_score}% relevance
-                    </span>
-                    {match.is_time_sensitive && (
-                      <span className="rounded-full bg-error/10 px-2.5 py-1 font-label-caps text-[10px] text-error">
-                        Time-sensitive
+                return (
+                  <button
+                    key={match.id}
+                    type="button"
+                    onClick={() =>
+                      handleMatchSelect(match.id)
+                    }
+                    className={`block w-full rounded-2xl p-5 text-left ring-1 transition-colors ${isSelected
+                        ? 'bg-surface-container-low ring-[#0B5FFF]'
+                        : 'bg-canvas ring-border hover:bg-surface-container-low/60'
+                      }`}
+                  >
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-[#0B5FFF]/10 px-2.5 py-1 font-label-caps text-[10px] text-[#0B5FFF]">
+                        {match.relevance_score}% relevance
                       </span>
+
+                      {match.is_time_sensitive && (
+                        <span className="rounded-full bg-error/10 px-2.5 py-1 font-label-caps text-[10px] text-error">
+                          Time-sensitive
+                        </span>
+                      )}
+
+                      {article?.publication && (
+                        <span className="font-metadata text-metadata text-slate">
+                          {article.publication}
+                        </span>
+                      )}
+                    </div>
+
+                    <h4 className="font-section-header text-[16px] text-ink">
+                      {article?.headline ?? '(untitled story)'}
+                    </h4>
+
+                    {article?.excerpt && (
+                      <p className="mt-1 line-clamp-2 font-body-sm text-body-sm text-slate">
+                        {article.excerpt}
+                      </p>
                     )}
-                    {article?.publication && (
-                      <span className="font-metadata text-metadata text-slate">
-                        {article.publication}
-                      </span>
+
+                    {match.matched_keywords?.length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {match.matched_keywords.map((keyword) => (
+                          <span
+                            key={keyword}
+                            className="rounded-full bg-semantic-keyword/10 px-2.5 py-1 font-metadata text-metadata text-ink"
+                          >
+                            #{keyword}
+                          </span>
+                        ))}
+                      </div>
                     )}
-                  </div>
 
-                  <h4 className="font-section-header text-[16px] text-ink">
-                    {article?.headline ?? '(untitled story)'}
-                  </h4>
-
-                  {article?.excerpt && (
-                    <p className="mt-1 line-clamp-2 font-body-sm text-body-sm text-slate">
-                      {article.excerpt}
-                    </p>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {match.matched_keywords.map((keyword) => (
-                      <span
-                        key={keyword}
-                        className="rounded-full bg-semantic-keyword/10 px-2.5 py-1 font-metadata text-metadata text-ink"
-                      >
-                        #{keyword}
-                      </span>
-                    ))}
-                  </div>
-                </button>
-              )
-            })}
+                    {(!match.matched_keywords ||
+                      match.matched_keywords.length === 0) &&
+                      (!match.matched_entities ||
+                        match.matched_entities.length === 0) && (
+                        <div className="mt-4">
+                          <span className="rounded-full bg-[#0B5FFF]/10 px-2.5 py-1 font-metadata text-metadata text-[#0B5FFF]">
+                            AI relevance match
+                          </span>
+                        </div>
+                      )}
+                  </button>
+                )
+              })}
           </div>
 
           <div className="order-2 min-w-0 space-y-6">
@@ -367,15 +463,21 @@ export default function CreativeLab() {
                   <p className="mt-1 font-body-sm text-body-sm font-semibold text-ink">
                     {getArticle(selectedMatch)?.headline ?? '(untitled story)'}
                   </p>
+                  <p className="mt-1 font-metadata text-metadata text-[#0B5FFF]">
+                    {selectedMatch.relevance_score}% relevance
+                  </p>
                 </div>
               )}
 
               <label className="mb-2 block font-label-caps text-label-caps text-slate">
                 Additional instructions (optional)
               </label>
+
               <textarea
                 value={instructions}
-                onChange={(event) => setInstructions(event.target.value)}
+                onChange={(event) =>
+                  setInstructions(event.target.value)
+                }
                 rows={3}
                 placeholder="Any specific angle, audience, or tone to steer toward…"
                 className="mb-5 w-full rounded-xl bg-surface-container-low p-3 font-body-sm text-body-sm outline-none focus:ring-2 focus:ring-[#0B5FFF]/30"
@@ -408,32 +510,121 @@ export default function CreativeLab() {
             {result && (
               <div className="space-y-5 rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-6 lg:p-7">
                 <div>
-                  <h4 className="mb-1 font-label-caps text-label-caps text-[#0B5FFF]">Angle</h4>
-                  <p className="font-body-sm text-body-sm text-ink">{result.angle}</p>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-[#0B5FFF]">
+                    Angle
+                  </h4>
+                  <p className="font-body-sm text-body-sm text-ink">
+                    {result.angle}
+                  </p>
                 </div>
+
                 <div>
-                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">Why relevant now</h4>
-                  <p className="font-body-sm text-body-sm text-ink">{result.whyRelevantNow}</p>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">
+                    Why relevant now
+                  </h4>
+                  <p className="font-body-sm text-body-sm text-ink">
+                    {result.whyRelevantNow}
+                  </p>
                 </div>
+
                 <div>
-                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">Reactive commentary</h4>
-                  <p className="font-body-sm text-body-sm text-ink">{result.reactiveCommentary}</p>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">
+                    Reactive commentary
+                  </h4>
+                  <p className="font-body-sm text-body-sm text-ink">
+                    {result.reactiveCommentary}
+                  </p>
                 </div>
+
                 <div>
-                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">Proactive pitch</h4>
-                  <p className="font-body-sm text-body-sm text-ink">{result.proactivePitch}</p>
+                  <h4 className="mb-1 font-label-caps text-label-caps text-slate">
+                    Proactive pitch
+                  </h4>
+                  <p className="font-body-sm text-body-sm text-ink">
+                    {result.proactivePitch}
+                  </p>
                 </div>
+
+                {result.suggestedSpokesperson && (
+                  <div>
+                    <h4 className="mb-1 font-label-caps text-label-caps text-slate">
+                      Suggested spokesperson
+                    </h4>
+                    <p className="font-body-sm text-body-sm text-ink">
+                      {result.suggestedSpokesperson}
+                    </p>
+                  </div>
+                )}
+
+                {result.targetMedia?.length > 0 && (
+                  <div>
+                    <h4 className="mb-2 font-label-caps text-label-caps text-slate">
+                      Target media
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                      {result.targetMedia.map((media) => (
+                        <span
+                          key={media}
+                          className="rounded-full bg-surface-container-low px-3 py-1.5 font-metadata text-metadata text-ink"
+                        >
+                          {media}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {result.talkingPoints?.length > 0 && (
                   <div>
-                    <h4 className="mb-2 font-label-caps text-label-caps text-slate">Talking points</h4>
+                    <h4 className="mb-2 font-label-caps text-label-caps text-slate">
+                      Talking points
+                    </h4>
                     <ul className="space-y-1.5">
                       {result.talkingPoints.map((point) => (
-                        <li key={point} className="flex items-start gap-2 font-body-sm text-body-sm text-ink">
+                        <li
+                          key={point}
+                          className="flex items-start gap-2 font-body-sm text-body-sm text-ink"
+                        >
                           <span className="material-symbols-outlined shrink-0 text-[16px] text-[#0B5FFF]">
                             check_circle
                           </span>
                           {point}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {result.supportingProofPoints?.length > 0 && (
+                  <div>
+                    <h4 className="mb-2 font-label-caps text-label-caps text-slate">
+                      Supporting proof points
+                    </h4>
+                    <ul className="space-y-1.5">
+                      {result.supportingProofPoints.map((point) => (
+                        <li
+                          key={point}
+                          className="font-body-sm text-body-sm text-ink"
+                        >
+                          • {point}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {result.sourceReferences?.length > 0 && (
+                  <div>
+                    <h4 className="mb-2 font-label-caps text-label-caps text-slate">
+                      Source references
+                    </h4>
+                    <ul className="space-y-1.5">
+                      {result.sourceReferences.map((source) => (
+                        <li
+                          key={source}
+                          className="break-words font-metadata text-metadata text-slate"
+                        >
+                          {source}
                         </li>
                       ))}
                     </ul>
