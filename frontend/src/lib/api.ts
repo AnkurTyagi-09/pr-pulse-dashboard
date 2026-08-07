@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient'
 
-const API_BASE_URL = (import.meta as any).env.VITE_API_BASE_URL ?? 'http://localhost:3000'
+const API_BASE_URL = (import.meta as any).env.VITE_API_BASE_URL ?? 'https://pr-pulse-dashboard.onrender.com'
 
 export class ApiError extends Error {
   status: number
