@@ -22,6 +22,23 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(false)
 
+  const handleGoogleSignIn = async () => {
+    setErrorMessage(null)
+    setSubmitting(true)
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${window.location.origin}/` },
+      })
+      if (error) throw error
+      // On success the browser redirects to Google, then back to redirectTo —
+      // AuthContext picks up the session from there. Nothing left to do here.
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.')
+      setSubmitting(false)
+    }
+  }
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     setErrorMessage(null)
@@ -129,7 +146,9 @@ export default function Login() {
 
           <button
             type="button"
-            className="mb-7 flex h-12 w-full min-w-0 items-center justify-center gap-3 rounded-full bg-surface-container-low px-4 transition-colors hover:bg-surface-container active:scale-[0.98] sm:mb-8"
+            onClick={() => void handleGoogleSignIn()}
+            disabled={submitting}
+            className="mb-7 flex h-12 w-full min-w-0 items-center justify-center gap-3 rounded-full bg-surface-container-low px-4 transition-colors hover:bg-surface-container active:scale-[0.98] disabled:opacity-60 sm:mb-8"
           >
             <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
