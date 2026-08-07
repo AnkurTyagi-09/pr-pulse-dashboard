@@ -2,7 +2,7 @@ export async function updateMonitoringStatus(
   supabase: any,
   projectId: string
 ) {
-  const [keywords, sources, settings] = await Promise.all([
+  const [keywordsResult, sourcesResult] = await Promise.all([
     supabase
       .from('project_keywords')
       .select('id', { count: 'exact', head: true })
@@ -12,28 +12,27 @@ export async function updateMonitoringStatus(
       .from('project_sources')
       .select('id', { count: 'exact', head: true })
       .eq('project_id', projectId),
-
-    supabase
-      .from('project_monitoring_settings')
-      .select('project_id')
-      .eq('project_id', projectId)
-      .maybeSingle(),
   ])
 
-  if (keywords.error) throw keywords.error
-  if (sources.error) throw sources.error
-  if (settings.error) throw settings.error
+  if (keywordsResult.error) throw keywordsResult.error
+  if (sourcesResult.error) throw sourcesResult.error
 
-  const isReady =
-    (keywords.count ?? 0) > 0 &&
-    (sources.count ?? 0) > 0 &&
-    Boolean(settings.data)
+  const keywordCount = keywordsResult.count ?? 0
+  const sourceCount = sourcesResult.count ?? 0
 
-  if (!isReady) {
-    return
+  console.log('PROJECT SETUP CHECK:', {
+    projectId,
+    keywordCount,
+    sourceCount,
+  })
+
+  // Project isn't ready yet
+  if (keywordCount === 0 || sourceCount === 0) {
+    return 'setup_incomplete'
   }
 
-  const { error } = await supabase
+  // Project has keyword + source → activate it
+  const { data, error } = await supabase
     .from('projects')
     .update({
       monitoring_status: 'active',
@@ -41,6 +40,15 @@ export async function updateMonitoringStatus(
     })
     .eq('id', projectId)
     .eq('monitoring_status', 'setup_incomplete')
+    .select()
+    .single()
 
-  if (error) throw error
+  if (error) {
+    console.error('PROJECT ACTIVATION ERROR:', error)
+    throw error
+  }
+
+  console.log('PROJECT ACTIVATED:', data)
+
+  return 'active'
 }

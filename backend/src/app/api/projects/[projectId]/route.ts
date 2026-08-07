@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createSupabaseServerClient, requireUser, withErrorHandling } from '@/lib/auth'
+import { updateMonitoringStatus } from '@/lib/projects/updateMonitoringStatus'
 
 const updateSchema = z.object({
   name: z.string().min(2).max(150).optional(),
@@ -20,6 +21,13 @@ export async function GET(request: Request, { params }: Params) {
   return withErrorHandling(async () => {
     const supabase = createSupabaseServerClient(request)
     await requireUser(supabase)
+
+    // Automatically activate existing projects
+    // if they already have keywords + sources
+    await updateMonitoringStatus(
+      supabase,
+      params.projectId
+    )
 
     const [project, keywords, exclusions, entities, spokespersons, proofPoints, sources, monitoringSettings] =
       await Promise.all([
