@@ -11,7 +11,13 @@ const createProjectSchema = z.object({
   icon: z.string().optional(),
 })
 
-/** GET /api/projects?workspaceId=... — list projects for a workspace. */
+/**
+ * GET /api/projects?workspaceId=... — list projects for a workspace.
+ * Excludes archived projects — DELETE on this resource is a soft-delete
+ * (see [projectId]/route.ts) that flips monitoring_status to 'archived'
+ * rather than removing the row, so this list must filter that status out
+ * or "deleted" projects reappear on next load.
+ */
 export async function GET(request: Request) {
   return withErrorHandling(async () => {
     const supabase = createSupabaseServerClient(request)
@@ -25,6 +31,7 @@ export async function GET(request: Request) {
       .from('projects')
       .select('*')
       .eq('workspace_id', workspaceId)
+      .neq('monitoring_status', 'archived')
       .order('created_at', { ascending: false })
 
     if (error) throw error
