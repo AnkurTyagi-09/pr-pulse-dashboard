@@ -38,11 +38,38 @@ type TimeBucket = 'Today' | 'This week' | 'Earlier'
 const ACCENT = '#7C8CE0' // periwinkle — primary interactive accent
 const ACCENT_DEEP = '#6272CC' // hover/pressed state
 
+// 3D-tile theme: each stat gets a saturated gradient chip with its own colored
+// glow shadow, so the tiles read as raised, lacquered surfaces rather than flat
+// tinted rectangles.
 const STAT_THEME = [
-  { tile: 'bg-[#EAF0FD]', icon: 'text-[#5B84D6]', badge: 'bg-[#5B84D6]' }, // sky mist
-  { tile: 'bg-[#F1ECFB]', icon: 'text-[#8E6FCE]', badge: 'bg-[#8E6FCE]' }, // lilac mist
-  { tile: 'bg-[#FBEFEA]', icon: 'text-[#E0895F]', badge: 'bg-[#E0895F]' }, // peach mist
-  { tile: 'bg-[#EAF7F0]', icon: 'text-[#4FA679]', badge: 'bg-[#4FA679]' }, // mint mist
+  {
+    tile: 'bg-gradient-to-br from-[#eef2ff] to-[#e0e7ff]',
+    chip: 'bg-gradient-to-br from-[#8B9CF0] to-[#5B6FDE]',
+    glow: 'shadow-[0_10px_25px_-8px_rgba(91,111,222,0.55)]',
+    ring: 'hover:ring-[#8B9CF0]/40',
+    badge: 'bg-[#5B6FDE]',
+  }, // indigo
+  {
+    tile: 'bg-gradient-to-br from-[#f5f0fd] to-[#ece1fb]',
+    chip: 'bg-gradient-to-br from-[#B79AEA] to-[#8E6FCE]',
+    glow: 'shadow-[0_10px_25px_-8px_rgba(142,111,206,0.5)]',
+    ring: 'hover:ring-[#B79AEA]/40',
+    badge: 'bg-[#8E6FCE]',
+  }, // violet
+  {
+    tile: 'bg-gradient-to-br from-[#fef1ea] to-[#fbe3d4]',
+    chip: 'bg-gradient-to-br from-[#F0A578] to-[#E0895F]',
+    glow: 'shadow-[0_10px_25px_-8px_rgba(224,137,95,0.5)]',
+    ring: 'hover:ring-[#F0A578]/40',
+    badge: 'bg-[#E0895F]',
+  }, // peach
+  {
+    tile: 'bg-gradient-to-br from-[#eafaf1] to-[#dcf3e6]',
+    chip: 'bg-gradient-to-br from-[#6FC496] to-[#4FA679]',
+    glow: 'shadow-[0_10px_25px_-8px_rgba(79,166,121,0.5)]',
+    ring: 'hover:ring-[#6FC496]/40',
+    badge: 'bg-[#4FA679]',
+  }, // mint
 ]
 
 function timeAgo(iso: string | null) {
@@ -77,7 +104,7 @@ function PulseRing({ score, size = 40 }: { score: number; size?: number }) {
   const track = clamped >= 80 ? '#EAF0FD' : clamped >= 50 ? '#F1ECFB' : '#FBEFEA'
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 text-ink">
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 text-ink drop-shadow-sm">
       <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
       <circle
         cx={size / 2}
@@ -273,25 +300,41 @@ export default function Dashboard() {
     : []
 
   return (
-    <div className="min-h-full min-w-0 overflow-x-hidden pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="min-h-full min-w-0 overflow-x-hidden bg-[#f4f6fb] pb-[max(1rem,env(safe-area-inset-bottom))]">
       {/* Dashboard Header Section */}
       <section className="px-4 pb-6 pt-6 sm:px-6 sm:pb-8 sm:pt-8 lg:px-10 lg:pt-10">
-        <div className="mb-6 rounded-2xl bg-gradient-to-br from-[#EAF0FD] via-[#F1ECFB] to-[#FBEFEA] p-5 sm:p-7">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="relative mb-6 overflow-hidden rounded-[28px] bg-gradient-to-br from-[#5B6FDE] via-[#7C8CE0] to-[#8E6FCE] p-5 shadow-[0_25px_60px_-20px_rgba(91,111,222,0.55)] sm:p-8">
+          {/* Ambient decorative orbs — pure visual, non-interactive */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-white/15 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 left-10 size-56 rounded-full bg-[#FBEFEA]/20 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-1/3 top-1/2 size-32 -translate-y-1/2 rounded-full bg-white/10 blur-2xl"
+          />
+
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
-              <h2 className="font-headline-lg text-[30px] leading-tight text-ink sm:text-headline-lg">Your PR Pulse</h2>
-              <p className="mt-2 font-body-sm text-body-sm text-slate">{today}</p>
+              <p className="mb-2 font-label-caps text-[11px] uppercase tracking-[0.2em] text-white/70">
+                Workspace overview
+              </p>
+              <h2 className="font-headline-lg text-[30px] leading-tight text-white drop-shadow-sm sm:text-headline-lg">
+                Your PR Pulse
+              </h2>
+              <p className="mt-2 font-body-sm text-body-sm text-white/80">{today}</p>
               {!loading && data && (
-                <p className="mt-3 font-body-sm text-body-sm font-medium text-ink">{pulseSummary}</p>
+                <p className="mt-3 font-body-sm text-body-sm font-medium text-white">{pulseSummary}</p>
               )}
             </div>
             <button
               type="button"
               onClick={() => navigate('/projects?create=true')}
-              className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 font-body-sm text-body-sm font-semibold text-white transition-colors sm:w-auto sm:shrink-0"
-              style={{ backgroundColor: ACCENT }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = ACCENT_DEEP)}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = ACCENT)}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-6 py-3 font-body-sm text-body-sm font-semibold text-[#5B6FDE] shadow-[0_12px_25px_-8px_rgba(0,0,0,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_30px_-8px_rgba(0,0,0,0.4)] active:translate-y-0 sm:w-auto sm:shrink-0"
             >
               <span className="material-symbols-outlined text-[18px]">add</span>
               Create Project
@@ -300,13 +343,15 @@ export default function Dashboard() {
         </div>
 
         {error && (
-          <div className="mb-6 rounded-xl bg-error/10 px-4 py-3 font-body-sm text-body-sm text-error">{error}</div>
+          <div className="mb-6 rounded-xl bg-error/10 px-4 py-3 font-body-sm text-body-sm text-error ring-1 ring-error/20">
+            {error}
+          </div>
         )}
 
         {loading ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-20 animate-pulse rounded-2xl bg-surface-container-low" />
+              <div key={i} className="h-24 animate-pulse rounded-2xl bg-white/70" />
             ))}
           </div>
         ) : (
@@ -314,21 +359,33 @@ export default function Dashboard() {
             {summaryStats.map((stat, index) => {
               const theme = STAT_THEME[index % STAT_THEME.length]
               return (
-                <div key={stat.label} className={`flex items-start gap-3 rounded-2xl ${theme.tile} p-4 sm:p-5`}>
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/60">
-                    <span className={`material-symbols-outlined text-[18px] ${theme.icon}`}>{stat.icon}</span>
+                <div
+                  key={stat.label}
+                  className={`group relative flex items-start gap-3 overflow-hidden rounded-2xl ${theme.tile} p-4 ring-1 ring-white/60 transition-all duration-300 hover:-translate-y-1 hover:ring-2 ${theme.ring} sm:p-5`}
+                >
+                  <span
+                    className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${theme.chip} ${theme.glow} transition-transform duration-300 group-hover:scale-110 group-hover:rotate-[-4deg]`}
+                  >
+                    <span className="material-symbols-outlined text-[19px] text-white">{stat.icon}</span>
                   </span>
                   <div className="min-w-0">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                       <span className="font-[Geist] text-stat-number text-ink">{stat.value}</span>
                       {stat.badge && (
-                        <span className={`rounded-full ${theme.badge} px-2 py-0.5 text-[10px] font-bold tracking-wide text-white`}>
+                        <span
+                          className={`rounded-full ${theme.badge} px-2 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-sm`}
+                        >
                           {stat.badge}
                         </span>
                       )}
                     </div>
                     <p className="mt-1 font-label-caps text-label-caps text-slate">{stat.label}</p>
                   </div>
+                  {/* subtle glossy highlight for a lacquered, 3D surface feel */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-6 -top-6 size-20 rounded-full bg-white/40 blur-2xl"
+                  />
                 </div>
               )
             })}
@@ -345,10 +402,18 @@ export default function Dashboard() {
       {/* Main Monitoring View */}
       <section className="flex min-w-0 flex-col gap-6 px-4 pb-8 sm:px-6 sm:pb-10 lg:px-10 xl:h-[calc(100dvh-300px)] xl:min-h-[520px] xl:flex-row xl:gap-8 xl:overflow-hidden">
         {/* Left: Signal Feed */}
-        <div className="flex min-h-0 w-full flex-col overflow-visible rounded-2xl bg-canvas ring-1 ring-border xl:w-7/12 xl:overflow-hidden">
-          <div className="flex flex-col gap-3 px-4 py-4 sm:px-7 sm:py-5">
+        <div className="flex min-h-0 w-full flex-col overflow-visible rounded-[24px] bg-white shadow-[0_18px_45px_-24px_rgba(30,41,59,0.25)] ring-1 ring-black/[0.04] xl:w-7/12 xl:overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-border/60 px-4 py-4 sm:px-7 sm:py-5">
             <div className="flex items-center justify-between gap-3">
-              <h3 className="font-section-header text-section-header text-ink">Signal Feed</h3>
+              <div className="flex items-center gap-2">
+                <span
+                  className="flex size-8 items-center justify-center rounded-lg shadow-[0_8px_16px_-6px_rgba(124,140,224,0.6)]"
+                  style={{ background: `linear-gradient(135deg, ${ACCENT}, ${ACCENT_DEEP})` }}
+                >
+                  <span className="material-symbols-outlined text-[16px] text-white">sensors</span>
+                </span>
+                <h3 className="font-section-header text-section-header text-ink">Signal Feed</h3>
+              </div>
               <div className="flex shrink-0 gap-1">
                 <button
                   type="button"
@@ -411,10 +476,10 @@ export default function Dashboard() {
               if (!items.length) return null
               return (
                 <div key={bucket}>
-                  <div className="sticky top-0 z-10 bg-canvas px-4 py-2 sm:px-7">
+                  <div className="sticky top-0 z-10 bg-white/95 px-4 py-2 backdrop-blur sm:px-7">
                     <p className="font-label-caps text-label-caps text-slate">{bucket}</p>
                   </div>
-                  <div className="divide-y divide-border">
+                  <div className="divide-y divide-border/60">
                     {items.map((signal) => {
                       const isActive = signal.id === selectedId
                       const opportunity = getOpportunity(signal)
@@ -423,12 +488,15 @@ export default function Dashboard() {
                           type="button"
                           key={signal.id}
                           onClick={() => setSelectedId(signal.id)}
-                          className={`relative flex w-full cursor-pointer items-start gap-4 px-4 py-5 text-left transition-colors sm:px-7 sm:py-6 ${
-                            isActive ? 'bg-surface-container-low' : 'hover:bg-surface-container-low/60'
+                          className={`relative flex w-full cursor-pointer items-start gap-4 px-4 py-5 text-left transition-all duration-200 sm:px-7 sm:py-6 ${
+                            isActive ? 'bg-gradient-to-r from-[#EAF0FD] to-transparent' : 'hover:bg-surface-container-low/60'
                           }`}
                         >
                           {isActive && (
-                            <span className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: ACCENT }} />
+                            <span
+                              className="absolute inset-y-0 left-0 w-[3px] rounded-r-full"
+                              style={{ backgroundColor: ACCENT, boxShadow: `0 0 12px ${ACCENT}` }}
+                            />
                           )}
                           <PulseRing score={signal.relevance_score} size={36} />
                           <div className="min-w-0 flex-1">
@@ -440,7 +508,7 @@ export default function Dashboard() {
                                 • {timeAgo(signal.articles?.published_at ?? null)}
                               </span>
                               {opportunity && (
-                                <span className="rounded-full bg-[#FBEFEA] px-3 py-1 font-label-caps text-[10px] tracking-wide text-[#C15F35] sm:ml-auto">
+                                <span className="rounded-full bg-gradient-to-r from-[#F0A578] to-[#E0895F] px-3 py-1 font-label-caps text-[10px] tracking-wide text-white shadow-[0_4px_10px_-3px_rgba(224,137,95,0.6)] sm:ml-auto">
                                   High Relevance
                                 </span>
                               )}
@@ -453,7 +521,11 @@ export default function Dashboard() {
                             </p>
                             <div className="flex flex-wrap gap-x-3 gap-y-1">
                               {signal.matched_keywords.slice(0, 4).map((kw) => (
-                                <span key={kw} className="py-1 font-label-caps text-[10px]" style={{ color: ACCENT }}>
+                                <span
+                                  key={kw}
+                                  className="rounded-full bg-[#EAF0FD] px-2.5 py-1 font-label-caps text-[10px]"
+                                  style={{ color: ACCENT_DEEP }}
+                                >
                                   {kw}
                                 </span>
                               ))}
@@ -472,14 +544,17 @@ export default function Dashboard() {
         {/* Right: Signal Preview */}
         <div className="flex min-h-0 w-full flex-col overflow-visible xl:w-5/12 xl:overflow-hidden">
           <div className="flex shrink-0 items-center gap-2 px-1 pb-4">
-            <span className="material-symbols-outlined text-[19px]" style={{ color: ACCENT }}>
-              bolt
+            <span
+              className="flex size-8 items-center justify-center rounded-lg shadow-[0_8px_16px_-6px_rgba(224,137,95,0.6)]"
+              style={{ background: 'linear-gradient(135deg, #F0A578, #E0895F)' }}
+            >
+              <span className="material-symbols-outlined text-[16px] text-white">bolt</span>
             </span>
             <h3 className="font-section-header text-section-header text-ink">Today's Top Signal</h3>
           </div>
 
           <div
-            className="min-h-0 flex-1 space-y-6 overflow-visible rounded-2xl bg-surface-container-low p-4 sm:space-y-7 sm:p-7 custom-scrollbar xl:overflow-y-auto xl:overscroll-contain"
+            className="relative min-h-0 flex-1 space-y-6 overflow-visible rounded-[24px] bg-gradient-to-br from-white to-[#F7F8FC] p-4 shadow-[0_18px_45px_-24px_rgba(30,41,59,0.3)] ring-1 ring-black/[0.04] custom-scrollbar sm:space-y-7 sm:p-7 xl:overflow-y-auto xl:overscroll-contain"
             style={{ borderLeft: `3px solid ${ACCENT}` }}
           >
             {!selected && !loading && (
@@ -490,14 +565,19 @@ export default function Dashboard() {
               <>
                 <header className="flex items-start justify-between gap-4">
                   <div>
-                    <div className="mb-2 font-label-caps text-label-caps" style={{ color: ACCENT }}>
+                    <div
+                      className="mb-2 inline-block rounded-full bg-[#EAF0FD] px-2.5 py-1 font-label-caps text-label-caps"
+                      style={{ color: ACCENT_DEEP }}
+                    >
                       {selected.projects?.name ?? 'Project'}
                     </div>
                     <h2 className="text-[20px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">
                       {selected.articles?.headline}
                     </h2>
                   </div>
-                  <PulseRing score={selected.relevance_score} size={48} />
+                  <div className="shrink-0 rounded-full bg-white p-1 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.25)]">
+                    <PulseRing score={selected.relevance_score} size={48} />
+                  </div>
                 </header>
 
                 <div className="space-y-6">
@@ -518,10 +598,13 @@ export default function Dashboard() {
                     )}
                   </section>
 
-                  <div className="rounded-xl bg-white/60 p-4 sm:p-5">
+                  <div className="rounded-2xl bg-white p-4 shadow-[0_10px_25px_-15px_rgba(30,41,59,0.4)] ring-1 ring-black/[0.03] sm:p-5">
                     <div className="flex items-start gap-3">
-                      <span className="material-symbols-outlined mt-0.5 shrink-0 text-[19px]" style={{ color: ACCENT }}>
-                        auto_awesome
+                      <span
+                        className="flex size-9 shrink-0 items-center justify-center rounded-full shadow-[0_6px_14px_-4px_rgba(124,140,224,0.6)]"
+                        style={{ background: `linear-gradient(135deg, ${ACCENT}, #8E6FCE)` }}
+                      >
+                        <span className="material-symbols-outlined text-[16px] text-white">auto_awesome</span>
                       </span>
                       <div className="min-w-0">
                         <h6 className="mb-1 font-label-caps text-label-caps text-ink">Matched keywords</h6>
@@ -540,7 +623,7 @@ export default function Dashboard() {
                 <div className="flex flex-col gap-3 pt-4 sm:flex-row sm:pt-6">
                   <button
                     onClick={handleDevelopDirection}
-                    className="flex w-full flex-1 items-center justify-center gap-2 rounded-full py-3 font-body-sm text-body-sm font-semibold text-white transition-colors sm:w-auto"
+                    className="flex w-full flex-1 items-center justify-center gap-2 rounded-full py-3 font-body-sm text-body-sm font-semibold text-white shadow-[0_12px_25px_-8px_rgba(124,140,224,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-8px_rgba(124,140,224,0.75)] active:translate-y-0 sm:w-auto"
                     style={{ backgroundColor: ACCENT }}
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = ACCENT_DEEP)}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = ACCENT)}
@@ -551,7 +634,7 @@ export default function Dashboard() {
                   <button
                     onClick={handleAddToLab}
                     disabled={savingId === selected.id || savedMatchIds.has(selected.id)}
-                    className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 font-body-sm sm:w-auto text-body-sm font-semibold ring-1 ring-border transition-colors hover:bg-surface-container-low disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-3 font-body-sm text-body-sm font-semibold shadow-[0_8px_20px_-10px_rgba(30,41,59,0.35)] ring-1 ring-border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_-10px_rgba(30,41,59,0.4)] active:translate-y-0 disabled:opacity-60 disabled:hover:translate-y-0 sm:w-auto"
                   >
                     {savingId === selected.id && (
                       <span className="material-symbols-outlined animate-spin text-[16px]">sync</span>
