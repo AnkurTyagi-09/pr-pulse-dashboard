@@ -62,103 +62,11 @@ function dayBucket(iso: string | null): TimeBucket {
   return 'Earlier'
 }
 
-function shortDayLabel(iso: string) {
-  return new Date(iso).toLocaleDateString('en-US', { weekday: 'short' })
-}
-
-function dateKey(iso: string) {
-  return new Date(iso).toISOString().slice(0, 10)
-}
-
 function getOpportunity(match: SignalMatch) {
   return Array.isArray(match.opportunities) ? match.opportunities[0] : match.opportunities
 }
 
-/**
- * Bars = matches per day, built from the currently loaded signal sample
- * (top matches for the selected period — see /api/dashboard's 25-item cap),
- * not a full historical aggregate. Honest approximation, not invented data.
- */
-function SignalVolumeChart({ feed }: { feed: SignalMatch[] }) {
-  const days = useMemo(() => {
-    const buckets = new Map<string, number>()
-    const today = new Date()
-    for (let i = 6; i >= 0; i -= 1) {
-      const d = new Date(today)
-      d.setDate(d.getDate() - i)
-      buckets.set(d.toISOString().slice(0, 10), 0)
-    }
-    feed.forEach((s) => {
-      if (!s.articles?.published_at) return
-      const key = dateKey(s.articles.published_at)
-      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1)
-    })
-    return Array.from(buckets.entries()).map(([key, count]) => ({ key, count }))
-  }, [feed])
-
-  const max = Math.max(1, ...days.map((d) => d.count))
-
-  return (
-    <div className="flex h-full flex-col justify-between">
-      <div className="flex flex-1 items-end justify-between gap-2 sm:gap-3">
-        {days.map((d) => (
-          <div key={d.key} className="flex flex-1 flex-col items-center gap-2">
-            <div className="flex h-32 w-full items-end sm:h-36">
-              <div
-                className="w-full rounded-md bg-white/90 transition-all"
-                style={{ height: `${Math.max(6, (d.count / max) * 100)}%` }}
-                title={`${d.count} ${d.count === 1 ? 'match' : 'matches'}`}
-              />
-            </div>
-            <span className="font-metadata text-[10px] text-white/40">{shortDayLabel(d.key)}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/**
- * Relevance score of each loaded match, plotted in chronological order —
- * same honesty caveat as SignalVolumeChart above: reflects the loaded
- * sample, not a full-period aggregate.
- */
-function RelevanceTrendChart({ feed }: { feed: SignalMatch[] }) {
-  const points = useMemo(() => {
-    return [...feed]
-      .filter((s) => s.articles?.published_at)
-      .sort((a, b) => new Date(a.articles!.published_at!).getTime() - new Date(b.articles!.published_at!).getTime())
-      .map((s) => s.relevance_score)
-  }, [feed])
-
-  if (points.length < 2) {
-    return (
-      <div className="flex h-full items-center justify-center font-body-sm text-body-sm text-slate">
-        Not enough signals yet to chart a trend.
-      </div>
-    )
-  }
-
-  const width = 100
-  const height = 100
-  const stepX = width / (points.length - 1)
-  const coords = points.map((score, i) => ({ x: i * stepX, y: height - (score / 100) * height }))
-  const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ')
-  const areaPath = `${linePath} L ${width} ${height} L 0 ${height} Z`
-
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-32 w-full sm:h-36">
-      <defs>
-        <linearGradient id="relevance-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={ACCENT} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={ACCENT} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={areaPath} fill="url(#relevance-fill)" />
-      <path d={linePath} fill="none" stroke={ACCENT} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
-}
+/** Small relevance-score ring — the page's one signature visual, tying back to "Pulse". */
 function PulseRing({ score, size = 40 }: { score: number; size?: number }) {
   const stroke = 3.5
   const radius = (size - stroke * 2) / 2
@@ -364,44 +272,11 @@ export default function Dashboard() {
       ]
     : []
 
-  // Grouped from the same loaded signal sample the feed below uses — a
-  // "coverage" view of which projects are generating the most matches
-  // right now, not a full historical project report.
-  const topProjects = useMemo(() => {
-    if (!data) return []
-    const byProject = new Map<string, { name: string; count: number; scoreSum: number }>()
-    data.signalFeed.forEach((s) => {
-      const name = s.projects?.name ?? 'Unassigned'
-      const entry = byProject.get(name) ?? { name, count: 0, scoreSum: 0 }
-      entry.count += 1
-      entry.scoreSum += s.relevance_score
-      byProject.set(name, entry)
-    })
-    const rows = Array.from(byProject.values()).map((r) => ({
-      name: r.name,
-      count: r.count,
-      avgScore: Math.round(r.scoreSum / r.count),
-    }))
-    const maxCount = Math.max(1, ...rows.map((r) => r.count))
-    return rows
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 6)
-      .map((r) => ({ ...r, share: Math.round((r.count / maxCount) * 100) }))
-  }, [data])
-
-  const recentActivity = useMemo(() => {
-    if (!data) return []
-    return [...data.signalFeed]
-      .filter((s) => s.articles?.published_at)
-      .sort((a, b) => new Date(b.articles!.published_at!).getTime() - new Date(a.articles!.published_at!).getTime())
-      .slice(0, 6)
-  }, [data])
-
   return (
     <div className="min-h-full min-w-0 overflow-x-hidden pb-[max(1rem,env(safe-area-inset-bottom))]">
       {/* Dashboard Header Section */}
       <section className="px-4 pb-6 pt-6 sm:px-6 sm:pb-8 sm:pt-8 lg:px-10 lg:pt-10">
-        <div className="mb-6 rounded-2xl bg-canvas p-5 ring-1 ring-border sm:p-7">
+        <div className="mb-6 rounded-2xl bg-gradient-to-br from-[#EAF0FD] via-[#F1ECFB] to-[#FBEFEA] p-5 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
               <h2 className="font-headline-lg text-[30px] leading-tight text-ink sm:text-headline-lg">Your PR Pulse</h2>
@@ -431,7 +306,7 @@ export default function Dashboard() {
         {loading ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-24 animate-pulse rounded-2xl bg-surface-container-low" />
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-surface-container-low" />
             ))}
           </div>
         ) : (
@@ -439,13 +314,12 @@ export default function Dashboard() {
             {summaryStats.map((stat, index) => {
               const theme = STAT_THEME[index % STAT_THEME.length]
               return (
-                <div
-                  key={stat.label}
-                  className="flex items-center justify-between gap-3 rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-5"
-                >
+                <div key={stat.label} className={`flex items-start gap-3 rounded-2xl ${theme.tile} p-4 sm:p-5`}>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/60">
+                    <span className={`material-symbols-outlined text-[18px] ${theme.icon}`}>{stat.icon}</span>
+                  </span>
                   <div className="min-w-0">
-                    <p className="font-label-caps text-label-caps text-slate">{stat.label}</p>
-                    <div className="mt-1.5 flex min-w-0 flex-wrap items-baseline gap-2">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                       <span className="font-[Geist] text-stat-number text-ink">{stat.value}</span>
                       {stat.badge && (
                         <span className={`rounded-full ${theme.badge} px-2 py-0.5 text-[10px] font-bold tracking-wide text-white`}>
@@ -453,10 +327,8 @@ export default function Dashboard() {
                         </span>
                       )}
                     </div>
+                    <p className="mt-1 font-label-caps text-label-caps text-slate">{stat.label}</p>
                   </div>
-                  <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${theme.tile}`}>
-                    <span className={`material-symbols-outlined text-[20px] ${theme.icon}`}>{stat.icon}</span>
-                  </span>
                 </div>
               )
             })}
@@ -467,96 +339,6 @@ export default function Dashboard() {
           <p className="mt-4 font-metadata text-metadata text-slate">
             {data.aiAllowance.remaining} of {data.aiAllowance.limit} AI generations remaining this week
           </p>
-        )}
-
-        {/* Analytics row: signal volume (dark card) + relevance trend (light card) */}
-        {!loading && data && data.signalFeed.length > 0 && (
-          <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-12 sm:gap-6">
-            <div className="rounded-2xl bg-ink p-5 sm:p-6 lg:col-span-5">
-              <p className="font-section-header text-section-header text-white">Signal Volume</p>
-              <p className="mt-1 font-metadata text-metadata text-white/40">Matches per day, last 7 days</p>
-              <div className="mt-5">
-                <SignalVolumeChart feed={data.signalFeed} />
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-canvas p-5 ring-1 ring-border sm:p-6 lg:col-span-7">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-section-header text-section-header text-ink">Relevance Trend</p>
-                  <p className="mt-1 font-metadata text-metadata text-slate">Score of each loaded match, in order</p>
-                </div>
-                <span className="flex items-center gap-1.5 font-metadata text-metadata text-slate">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ACCENT }} />
-                  Relevance score
-                </span>
-              </div>
-              <div className="mt-5">
-                <RelevanceTrendChart feed={data.signalFeed} />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Coverage row: top projects table + recent activity timeline */}
-        {!loading && data && data.signalFeed.length > 0 && (
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 sm:gap-6">
-            <div className="rounded-2xl bg-canvas p-5 ring-1 ring-border sm:p-6 lg:col-span-7">
-              <p className="font-section-header text-section-header text-ink">Top Projects</p>
-              <p className="mt-1 font-metadata text-metadata text-slate">By share of matches in the loaded sample</p>
-              <div className="mt-4 space-y-4">
-                {topProjects.map((project) => (
-                  <div key={project.name}>
-                    <div className="mb-1.5 flex items-center justify-between gap-3">
-                      <span className="min-w-0 truncate font-body-sm text-body-sm font-medium text-ink">
-                        {project.name}
-                      </span>
-                      <span className="shrink-0 font-metadata text-metadata text-slate">
-                        {project.count} {project.count === 1 ? 'match' : 'matches'} · {project.avgScore}% avg
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low">
-                      <div
-                        className="h-full rounded-full transition-all"
-                        style={{ width: `${project.share}%`, backgroundColor: ACCENT }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-canvas p-5 ring-1 ring-border sm:p-6 lg:col-span-5">
-              <p className="font-section-header text-section-header text-ink">Recent Activity</p>
-              <p className="mt-1 font-metadata text-metadata text-slate">Latest matches, most recent first</p>
-              <div className="mt-4 space-y-4">
-                {recentActivity.map((signal) => {
-                  const opportunity = getOpportunity(signal)
-                  return (
-                    <button
-                      type="button"
-                      key={signal.id}
-                      onClick={() => setSelectedId(signal.id)}
-                      className="flex w-full items-start gap-3 text-left"
-                    >
-                      <span
-                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: opportunity ? '#E0895F' : ACCENT }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-body-sm text-body-sm font-medium text-ink">
-                          {signal.articles?.headline ?? '(untitled)'}
-                        </p>
-                        <p className="font-metadata text-metadata text-slate">
-                          {signal.projects?.name ?? 'Project'} · {timeAgo(signal.articles?.published_at ?? null)}
-                        </p>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
         )}
       </section>
 
