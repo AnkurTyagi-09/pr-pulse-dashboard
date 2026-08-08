@@ -362,12 +362,14 @@ export default function Projects() {
             const status = statusLabel[h?.status ?? 'setup_incomplete']
             const isDeleting = deletingId === project.id
             return (
-              <div
-                key={project.id}
-                className={`group relative flex w-full flex-col rounded-2xl bg-canvas p-6 ring-1 ring-border transition hover:-translate-y-0.5 hover:ring-[#0B5FFF]/50 ${
-                  isDeleting ? 'pointer-events-none opacity-50' : ''
-                }`}
-              >
+              <div key={project.id} className={`group relative ${isDeleting ? 'pointer-events-none opacity-50' : ''}`}>
+                {/* Layered "sheet" behind the card — the spec's restrained way of
+                    suggesting depth without a literal rendered 3D object. */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 translate-x-[5px] translate-y-[5px] rounded-2xl bg-border/70 opacity-0 transition-opacity duration-200 group-hover:opacity-100 motion-reduce:hidden"
+                />
+                <div className="relative flex w-full flex-col rounded-2xl bg-canvas p-6 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] hover:ring-[#0B5FFF]/50 motion-reduce:transform-none">
                 <button
                   type="button"
                   onClick={() => void openEditKeywords(project)}
@@ -450,6 +452,7 @@ export default function Projects() {
                   </span>
                 </div>
                 </button>
+                </div>
               </div>
             )
           })}

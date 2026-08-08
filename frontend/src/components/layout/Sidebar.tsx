@@ -32,7 +32,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     [
       'relative mx-3 flex items-center gap-3 rounded-lg px-3.5 py-2.5 transition-colors',
-      isActive ? 'bg-white/[0.06] text-white' : 'text-white/45 hover:bg-white/[0.04] hover:text-white/85',
+      isActive ? 'bg-[#0B5FFF]/[0.14] text-white' : 'text-white/45 hover:bg-white/[0.04] hover:text-white/85',
     ].join(' ')
 
   return (
@@ -48,14 +48,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       <aside
         aria-label="Primary navigation"
-        className={`fixed left-0 top-0 z-[60] flex h-dvh w-[280px] max-w-[85vw] flex-col overflow-y-auto bg-ink py-6 shadow-2xl transition-transform duration-300 ease-out md:w-[240px] md:max-w-none md:translate-x-0 md:py-8 md:shadow-none ${
+        className={`fixed left-0 top-0 z-[60] flex h-dvh w-[280px] max-w-[85vw] flex-col overflow-y-auto bg-ink py-6 shadow-2xl transition-transform duration-300 ease-out md:w-[240px] md:max-w-none md:translate-x-0 md:py-8 md:shadow-[12px_0_35px_rgba(6,27,58,0.08)] ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="mb-8 flex items-start justify-between px-6 md:mb-12">
           <div>
             <h1 className="text-[22px] font-bold leading-none tracking-tight text-white">PR Pulse</h1>
-            <p className="mt-2 font-label-caps text-label-caps text-white/40">Repute Labs</p>
+            <p className="mt-2 font-label-caps text-label-caps text-white/40">By Repute Labs</p>
           </div>
 
           <button

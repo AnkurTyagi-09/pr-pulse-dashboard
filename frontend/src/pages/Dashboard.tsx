@@ -33,18 +33,19 @@ type DashboardResponse = {
 type SortMode = 'relevance' | 'recent'
 type TimeBucket = 'Today' | 'This week' | 'Earlier'
 
-// Single restrained accent — a deep, professional indigo. Every tinted
-// surface in this page is a tonal variant of this one hue rather than a
-// rotating rainbow, which is what keeps a dense data screen feeling calm.
-const ACCENT = '#4F46E5' // indigo-600
-const ACCENT_DEEP = '#4338CA' // indigo-700, hover/pressed state
-const ACCENT_SOFT = '#EEF2FF' // indigo-50, tint background
+// Single restrained accent — Trust Blue, the product's one interactive
+// accent color (see Sidebar/TopNav/Projects). Every tinted surface on this
+// page is a tonal variant of this one hue rather than a rotating rainbow,
+// which is what keeps a dense data screen feeling calm and "one product."
+const ACCENT = '#0B5FFF' // trust-blue-600
+const ACCENT_DEEP = '#084FD1' // trust-blue-700, hover/pressed state
+const ACCENT_MID = '#2F73FF' // trust-blue-500, mid-relevance ring
 
 // Every stat tile shares the same neutral white surface and the same
 // accent hue — only the icon differs. Consistency here reads as
 // "product," rotating candy colors reads as "template."
-const STAT_ICON_BG = 'bg-[#EEF2FF]'
-const STAT_ICON_COLOR = 'text-[#4F46E5]'
+const STAT_ICON_BG = 'bg-signal-blue-tint'
+const STAT_ICON_COLOR = 'text-secondary'
 
 function timeAgo(iso: string | null) {
   if (!iso) return 'Unknown time'
@@ -67,45 +68,67 @@ function getOpportunity(match: SignalMatch) {
   return Array.isArray(match.opportunities) ? match.opportunities[0] : match.opportunities
 }
 
-/** Small relevance-score ring — the page's one signature visual, tying back to "Pulse". */
-function PulseRing({ score, size = 40 }: { score: number; size?: number }) {
+/**
+ * Small relevance-score ring — the page's one signature visual, tying back
+ * to "Pulse". Draws itself in on first render and grows a soft halo once a
+ * signal clears the high-relevance threshold, per the PR Pulse visual
+ * language spec (section 12) — decorative only, the relevance number and
+ * scoring logic are untouched.
+ */
+function PulseRing({ score, size = 40, halo = false }: { score: number; size?: number; halo?: boolean }) {
   const stroke = 3.5
   const radius = (size - stroke * 2) / 2
   const circumference = 2 * Math.PI * radius
   const clamped = Math.min(Math.max(score, 0), 100)
-  const offset = circumference * (1 - clamped / 100)
+  const targetOffset = circumference * (1 - clamped / 100)
   // Tonal scale of the single accent hue, not a rotating rainbow — high
   // relevance is simply "more saturated," not "a different color family."
-  const ring = clamped >= 80 ? '#4F46E5' : clamped >= 50 ? '#6366F1' : '#9CA3AF'
-  const track = '#EEF2FF'
+  const ring = clamped >= 80 ? ACCENT : clamped >= 50 ? ACCENT_MID : '#94A3B8'
+  const track = '#EAF2FF'
+  const showHalo = halo && clamped >= 80
+
+  const [offset, setOffset] = useState(circumference)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOffset(targetOffset))
+    return () => cancelAnimationFrame(frame)
+  }, [targetOffset])
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 text-ink">
-      <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke={ring}
-        strokeWidth={stroke}
-        strokeDasharray={circumference}
-        strokeDashoffset={offset}
-        strokeLinecap="round"
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-      />
-      <text
-        x="50%"
-        y="51%"
-        dominantBaseline="middle"
-        textAnchor="middle"
-        fontSize={size * 0.3}
-        fontWeight={700}
-        fill="currentColor"
-      >
-        {clamped}
-      </text>
-    </svg>
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      {showHalo && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full bg-[#0B5FFF]/25 blur-md motion-reduce:hidden"
+        />
+      )}
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="relative text-ink">
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={ring}
+          strokeWidth={stroke}
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          style={{ transition: 'stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+        />
+        <text
+          x="50%"
+          y="51%"
+          dominantBaseline="middle"
+          textAnchor="middle"
+          fontSize={size * 0.3}
+          fontWeight={700}
+          fill="currentColor"
+        >
+          {clamped}
+        </text>
+      </svg>
+    </div>
   )
 }
 
@@ -275,22 +298,48 @@ export default function Dashboard() {
       ]
     : []
 
+  const isLive = data?.monitoringStatus === 'active'
+
   return (
-    <div className="min-h-full min-w-0 overflow-x-hidden bg-[#F8F9FB] pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="min-h-full min-w-0 overflow-x-hidden bg-canvas pb-[max(1rem,env(safe-area-inset-bottom))]">
       {/* Dashboard Header Section */}
       <section className="px-4 pb-6 pt-6 sm:px-6 sm:pb-8 sm:pt-8 lg:px-10 lg:pt-10">
-        <div className="relative mb-6 overflow-hidden rounded-2xl bg-[#111827] p-5 shadow-[0_12px_30px_-12px_rgba(17,24,39,0.45)] sm:p-8">
+        <div className="relative mb-6 overflow-hidden rounded-2xl bg-ink p-5 shadow-[0_12px_30px_-12px_rgba(6,27,58,0.55)] sm:p-8">
           {/* One quiet accent glow, not a field of candy-colored orbs. */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-[#4F46E5]/25 blur-3xl"
+            className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-[#0B5FFF]/25 blur-3xl"
+          />
+          {/* Extremely subtle perspective grid, per the background system spec. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-[0.05]"
+            style={{
+              backgroundImage:
+                'linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px)',
+              backgroundSize: '32px 32px',
+            }}
           />
 
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
-              <p className="mb-2 font-label-caps text-[11px] uppercase tracking-[0.16em] text-white/50">
-                Workspace overview
-              </p>
+              <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <p className="font-label-caps text-[11px] uppercase tracking-[0.16em] text-white/50">
+                  Workspace overview
+                </p>
+                {!loading && data && (
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isLive ? 'bg-[#2F73FF] motion-safe:animate-pulse' : 'bg-white/30'
+                      }`}
+                    />
+                    <span className="font-label-caps text-[10px] uppercase tracking-[0.16em] text-white/50">
+                      {isLive ? 'Live monitoring' : 'Monitoring paused'}
+                    </span>
+                  </span>
+                )}
+              </div>
               <h2 className="font-headline-lg text-[28px] leading-tight text-white sm:text-headline-lg">
                 Your PR Pulse
               </h2>
@@ -302,11 +351,23 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => navigate('/projects?create=true')}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-white px-5 py-2.5 font-body-sm text-body-sm font-semibold text-[#111827] transition-colors hover:bg-white/90 sm:w-auto sm:shrink-0"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-white px-5 py-2.5 font-body-sm text-body-sm font-semibold text-ink transition-all duration-200 hover:-translate-y-px hover:bg-white/90 active:scale-[0.98] motion-reduce:transform-none sm:w-auto sm:shrink-0"
             >
               <span className="material-symbols-outlined text-[18px]">add</span>
               Create Project
             </button>
+          </div>
+
+          {/* Decorative signal waveform — purely ambient, echoes the product's
+              "signal" language without implying live data beyond what's shown above. */}
+          <div aria-hidden="true" className="relative mt-6 flex items-end gap-1 opacity-40">
+            {[6, 10, 5, 14, 8, 16, 7, 11, 6, 13, 9, 5].map((h, i) => (
+              <span
+                key={i}
+                className="w-1 rounded-full bg-[#2F73FF] motion-safe:animate-pulse"
+                style={{ height: h, animationDelay: `${i * 90}ms`, animationDuration: '2.4s' }}
+              />
+            ))}
           </div>
         </div>
 
@@ -327,8 +388,12 @@ export default function Dashboard() {
             {summaryStats.map((stat) => (
               <div
                 key={stat.label}
-                className="flex items-start gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.04)] transition-shadow duration-200 hover:shadow-[0_4px_14px_-6px_rgba(17,24,39,0.12)] sm:p-5"
+                className="group relative flex items-start gap-3 overflow-hidden rounded-xl border border-border bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.04)] transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.18)] motion-reduce:transform-none sm:p-5"
               >
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-[2px] scale-x-0 bg-[#0B5FFF] transition-transform duration-200 ease-out group-hover:scale-x-100"
+                />
                 <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${STAT_ICON_BG}`}>
                   <span className={`material-symbols-outlined text-[18px] ${STAT_ICON_COLOR}`}>{stat.icon}</span>
                 </span>
@@ -336,7 +401,7 @@ export default function Dashboard() {
                   <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                     <span className="font-[Geist] text-stat-number text-ink">{stat.value}</span>
                     {stat.badge && (
-                      <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#4F46E5]">
+                      <span className="rounded-full bg-[#F0EEFF] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#6558D9]">
                         {stat.badge}
                       </span>
                     )}
@@ -358,15 +423,15 @@ export default function Dashboard() {
       {/* Main Monitoring View */}
       <section className="flex min-w-0 flex-col gap-6 px-4 pb-8 sm:px-6 sm:pb-10 lg:px-10 xl:h-[calc(100dvh-300px)] xl:min-h-[520px] xl:flex-row xl:gap-8 xl:overflow-hidden">
         {/* Left: Signal Feed */}
-        <div className="flex min-h-0 w-full flex-col overflow-visible rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)] xl:w-7/12 xl:overflow-hidden">
-          <div className="flex flex-col gap-3 border-b border-[#E5E7EB] px-4 py-4 sm:px-7 sm:py-5">
+        <div className="flex min-h-0 w-full flex-col overflow-visible rounded-2xl border border-border bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)] xl:w-7/12 xl:overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:px-7 sm:py-5">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-section-header text-section-header text-ink">Signal Feed</h3>
               <div className="flex shrink-0 gap-1">
                 <button
                   type="button"
                   onClick={() => setSortMode((m) => (m === 'relevance' ? 'recent' : 'relevance'))}
-                  className="flex items-center gap-1 rounded-lg px-3 py-1.5 font-label-caps text-[11px] text-slate transition-colors hover:bg-[#F8F9FB]"
+                  className="flex items-center gap-1 rounded-lg px-3 py-1.5 font-label-caps text-[11px] text-slate transition-colors hover:bg-surface-container-low"
                 >
                   <span className="material-symbols-outlined text-[16px]">sort</span>
                   {sortMode === 'relevance' ? 'Most relevant' : 'Most recent'}
@@ -384,14 +449,14 @@ export default function Dashboard() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search headlines, keywords…"
-                  className="w-full rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] py-2 pl-9 pr-3 font-body-sm text-body-sm text-ink placeholder:text-slate focus:border-[#4F46E5] focus:outline-none focus:ring-1 focus:ring-[#4F46E5]"
+                  className="w-full rounded-xl bg-surface-container-low py-2.5 pl-9 pr-3 font-body-sm text-body-sm text-ink outline-none placeholder:text-slate focus:ring-2 focus:ring-[#0B5FFF]/30"
                 />
               </div>
               {projectOptions.length > 1 && (
                 <select
                   value={projectFilter}
                   onChange={(e) => setProjectFilter(e.target.value)}
-                  className="shrink-0 rounded-lg border border-[#E5E7EB] bg-[#F8F9FB] px-3 py-2 font-body-sm text-body-sm text-ink focus:border-[#4F46E5] focus:outline-none focus:ring-1 focus:ring-[#4F46E5]"
+                  className="shrink-0 rounded-xl bg-surface-container-low px-3 py-2.5 font-body-sm text-body-sm text-ink outline-none focus:ring-2 focus:ring-[#0B5FFF]/30"
                 >
                   <option value="all">All projects</option>
                   {projectOptions.map((name) => (
@@ -424,10 +489,10 @@ export default function Dashboard() {
               if (!items.length) return null
               return (
                 <div key={bucket}>
-                  <div className="sticky top-0 z-10 bg-white px-4 py-2 sm:px-7">
+                  <div className="sticky top-0 z-10 border-b border-border/60 bg-white/90 px-4 py-2 backdrop-blur-md sm:px-7">
                     <p className="font-label-caps text-label-caps text-slate">{bucket}</p>
                   </div>
-                  <div className="divide-y divide-[#E5E7EB]">
+                  <div className="divide-y divide-border">
                     {items.map((signal) => {
                       const isActive = signal.id === selectedId
                       const opportunity = getOpportunity(signal)
@@ -436,14 +501,14 @@ export default function Dashboard() {
                           type="button"
                           key={signal.id}
                           onClick={() => setSelectedId(signal.id)}
-                          className={`relative flex w-full cursor-pointer items-start gap-4 px-4 py-5 text-left transition-colors sm:px-7 sm:py-6 ${
-                            isActive ? 'bg-[#F8F9FB]' : 'hover:bg-[#F8F9FB]/60'
+                          className={`relative flex w-full cursor-pointer items-start gap-4 px-4 py-5 text-left transition-all duration-200 motion-reduce:transform-none sm:px-7 sm:py-6 ${
+                            isActive
+                              ? 'bg-gradient-to-r from-signal-blue-tint to-white'
+                              : 'hover:translate-x-[2px] hover:bg-surface-container-low/60'
                           }`}
                         >
-                          {isActive && (
-                            <span className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: ACCENT }} />
-                          )}
-                          <PulseRing score={signal.relevance_score} size={36} />
+                          {isActive && <span className="absolute inset-y-0 left-0 w-[3px] bg-[#0B5FFF]" />}
+                          <PulseRing score={signal.relevance_score} size={36} halo />
                           <div className="min-w-0 flex-1">
                             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
                               <span className="font-label-caps text-label-caps text-slate">
@@ -453,7 +518,7 @@ export default function Dashboard() {
                                 • {timeAgo(signal.articles?.published_at ?? null)}
                               </span>
                               {opportunity && (
-                                <span className="rounded-full border border-[#E5E7EB] bg-white px-2.5 py-1 font-label-caps text-[10px] tracking-wide text-slate sm:ml-auto">
+                                <span className="rounded-full bg-[#F0EEFF] px-2.5 py-1 font-label-caps text-[10px] tracking-wide text-[#6558D9] sm:ml-auto">
                                   High Relevance
                                 </span>
                               )}
@@ -466,7 +531,7 @@ export default function Dashboard() {
                             </p>
                             <div className="flex flex-wrap gap-x-3 gap-y-1">
                               {signal.matched_keywords.slice(0, 4).map((kw) => (
-                                <span key={kw} className="py-1 font-label-caps text-[10px]" style={{ color: ACCENT }}>
+                                <span key={kw} className="py-1 font-label-caps text-[10px] text-secondary">
                                   {kw}
                                 </span>
                               ))}
@@ -485,102 +550,106 @@ export default function Dashboard() {
         {/* Right: Signal Preview */}
         <div className="flex min-h-0 w-full flex-col overflow-visible xl:w-5/12 xl:overflow-hidden">
           <div className="flex shrink-0 items-center gap-2 px-1 pb-4">
-            <span className="material-symbols-outlined text-[19px]" style={{ color: ACCENT }}>
-              bolt
-            </span>
+            <span className="material-symbols-outlined text-[19px] text-secondary">bolt</span>
             <h3 className="font-section-header text-section-header text-ink">Today's Top Signal</h3>
           </div>
 
-          <div
-            className="min-h-0 flex-1 space-y-6 overflow-visible rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.04)] custom-scrollbar sm:space-y-7 sm:p-7 xl:overflow-y-auto xl:overscroll-contain"
-            style={{ borderLeft: `3px solid ${ACCENT}` }}
-          >
-            {!selected && !loading && (
-              <p className="font-body-sm text-body-sm text-slate">Select a signal to see the details here.</p>
+          <div className="relative min-h-0 flex-1">
+            {selected && !loading && selected.relevance_score > 80 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-3 rounded-[28px] bg-[#0B5FFF]/10 blur-2xl"
+              />
             )}
+            <div className="relative min-h-0 h-full space-y-6 overflow-visible rounded-2xl border border-border bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.04)] custom-scrollbar sm:space-y-7 sm:p-7 xl:overflow-y-auto xl:overscroll-contain">
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-[3px] rounded-t-2xl bg-gradient-to-r from-[#0A2347] to-[#0B5FFF]"
+              />
 
-            {selected && (
-              <>
-                <header className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="mb-2 font-label-caps text-label-caps" style={{ color: ACCENT }}>
-                      {selected.projects?.name ?? 'Project'}
+              {!selected && !loading && (
+                <p className="font-body-sm text-body-sm text-slate">Select a signal to see the details here.</p>
+              )}
+
+              {selected && (
+                <>
+                  <header className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="mb-2 font-label-caps text-label-caps text-secondary">
+                        {selected.projects?.name ?? 'Project'}
+                      </div>
+                      <h2 className="text-[20px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">
+                        {selected.articles?.headline}
+                      </h2>
                     </div>
-                    <h2 className="text-[20px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">
-                      {selected.articles?.headline}
-                    </h2>
-                  </div>
-                  <PulseRing score={selected.relevance_score} size={48} />
-                </header>
+                    <PulseRing score={selected.relevance_score} size={48} halo />
+                  </header>
 
-                <div className="space-y-6">
-                  <section>
-                    <h5 className="mb-2 font-label-caps text-label-caps text-slate">What happened</h5>
-                    <p className="font-body-sm text-body-sm leading-relaxed text-ink">{selected.articles?.excerpt}</p>
-                    {selected.articles?.original_url && (
-                      <a
-                        href={selected.articles.original_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-2 inline-flex items-center gap-1 font-metadata text-metadata hover:underline"
-                        style={{ color: ACCENT }}
-                      >
-                        Open original article
-                        <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                      </a>
-                    )}
-                  </section>
+                  <div className="space-y-6">
+                    <section>
+                      <h5 className="mb-2 font-label-caps text-label-caps text-slate">What happened</h5>
+                      <p className="font-body-sm text-body-sm leading-relaxed text-ink">{selected.articles?.excerpt}</p>
+                      {selected.articles?.original_url && (
+                        <a
+                          href={selected.articles.original_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-2 inline-flex items-center gap-1 font-metadata text-metadata text-secondary hover:underline"
+                        >
+                          Open original article
+                          <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                        </a>
+                      )}
+                    </section>
 
-                  <div className="rounded-xl border border-[#E5E7EB] bg-[#F8F9FB] p-4 sm:p-5">
-                    <div className="flex items-start gap-3">
-                      <span className="material-symbols-outlined mt-0.5 shrink-0 text-[19px]" style={{ color: ACCENT }}>
-                        auto_awesome
-                      </span>
-                      <div className="min-w-0">
-                        <h6 className="mb-1 font-label-caps text-label-caps text-ink">Matched keywords</h6>
-                        <p className="font-body-sm text-body-sm leading-relaxed text-slate">
-                          {selected.matched_keywords.join(', ') || 'None'} — {selected.relevance_score}% relevance
-                        </p>
+                    <div className="rounded-xl border border-border bg-surface-container-low p-4 sm:p-5">
+                      <div className="flex items-start gap-3">
+                        <span className="material-symbols-outlined mt-0.5 shrink-0 text-[19px] text-secondary">
+                          auto_awesome
+                        </span>
+                        <div className="min-w-0">
+                          <h6 className="mb-1 font-label-caps text-label-caps text-ink">Matched keywords</h6>
+                          <p className="font-body-sm text-body-sm leading-relaxed text-slate">
+                            {selected.matched_keywords.join(', ') || 'None'} — {selected.relevance_score}% relevance
+                          </p>
+                        </div>
                       </div>
                     </div>
+
+                    {generateMessage && (
+                      <p className="font-body-sm text-body-sm text-slate">{generateMessage}</p>
+                    )}
                   </div>
 
-                  {generateMessage && (
-                    <p className="font-body-sm text-body-sm text-slate">{generateMessage}</p>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-3 pt-4 sm:flex-row sm:pt-6">
-                  <button
-                    onClick={handleDevelopDirection}
-                    className="flex w-full flex-1 items-center justify-center gap-2 rounded-lg py-3 font-body-sm text-body-sm font-semibold text-white transition-colors sm:w-auto"
-                    style={{ backgroundColor: ACCENT }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = ACCENT_DEEP)}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = ACCENT)}
-                  >
-                    Open in Creative Lab
-                    <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                  </button>
-                  <button
-                    onClick={handleAddToLab}
-                    disabled={savingId === selected.id || savedMatchIds.has(selected.id)}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-5 py-3 font-body-sm text-body-sm font-semibold text-ink transition-colors hover:bg-[#F8F9FB] disabled:opacity-60 sm:w-auto"
-                  >
-                    {savingId === selected.id && (
-                      <span className="material-symbols-outlined animate-spin text-[16px]">sync</span>
-                    )}
-                    {savedMatchIds.has(selected.id) ? (
-                      <>
-                        <span className="material-symbols-outlined text-[16px] text-semantic-saved">bookmark</span>
-                        Saved
-                      </>
-                    ) : (
-                      'Add to Lab'
-                    )}
-                  </button>
-                </div>
-              </>
-            )}
+                  <div className="flex flex-col gap-3 pt-4 sm:flex-row sm:pt-6">
+                    <button
+                      onClick={handleDevelopDirection}
+                      className="flex w-full flex-1 items-center justify-center gap-2 rounded-lg bg-[#0B5FFF] py-3 font-body-sm text-body-sm font-semibold text-white transition-all duration-200 hover:-translate-y-px hover:bg-[#084FD1] hover:shadow-[0_10px_24px_-8px_rgba(11,95,255,0.5)] active:scale-[0.98] motion-reduce:transform-none sm:w-auto"
+                    >
+                      Open in Creative Lab
+                      <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                    </button>
+                    <button
+                      onClick={handleAddToLab}
+                      disabled={savingId === selected.id || savedMatchIds.has(selected.id)}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-white px-5 py-3 font-body-sm text-body-sm font-semibold text-ink transition-colors hover:bg-surface-container-low disabled:opacity-60 sm:w-auto"
+                    >
+                      {savingId === selected.id && (
+                        <span className="material-symbols-outlined animate-spin text-[16px]">sync</span>
+                      )}
+                      {savedMatchIds.has(selected.id) ? (
+                        <>
+                          <span className="material-symbols-outlined text-[16px] text-semantic-saved">bookmark</span>
+                          Saved
+                        </>
+                      ) : (
+                        'Add to Lab'
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </section>

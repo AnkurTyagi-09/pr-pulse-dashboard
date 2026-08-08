@@ -20,7 +20,7 @@ export default function TopNav({ onMenuClick }: TopNavProps) {
       .join('') || 'U'
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center gap-3 border-b border-black/5 bg-canvas/95 px-3 backdrop-blur-md sm:px-5 md:left-[240px] md:px-8">
+    <header className="fixed inset-x-0 top-0 z-40 flex h-16 items-center gap-3 border-b border-black/5 bg-canvas/90 px-3 backdrop-blur-lg sm:px-5 md:left-[240px] md:px-8">
       <button
         type="button"
         onClick={onMenuClick}
