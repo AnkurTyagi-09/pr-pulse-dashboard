@@ -29,7 +29,18 @@ export async function POST(request: Request, { params }: Params) {
       .insert({ project_id: params.projectId, keyword: body.keyword, weight: body.weight ?? 1 })
       .select()
       .single()
-    if (error) throw error
+
+    if (error) {
+      // Postgres unique_violation — this keyword already exists for this project
+      if (error.code === '23505') {
+        return NextResponse.json(
+          { error: 'This keyword is already added to the project.' },
+          { status: 409 },
+        )
+      }
+      throw error
+    }
+
     await updateMonitoringStatus(supabase, params.projectId)
     return NextResponse.json({ keyword: data }, { status: 201 })
   })
