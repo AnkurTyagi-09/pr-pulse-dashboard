@@ -77,6 +77,36 @@ function projectCount(source: FeedSource) {
   return 0
 }
 
+/** Compact ring for Sync Health — draws from the existing, already-computed
+ * syncHealth percentage. No new metric is invented, just visualized. */
+function HealthRing({ percent, size = 56 }: { percent: number; size?: number }) {
+  const stroke = 4.5
+  const radius = (size - stroke * 2) / 2
+  const circumference = 2 * Math.PI * radius
+  const clamped = Math.min(Math.max(percent, 0), 100)
+  const offset = circumference * (1 - clamped / 100)
+  const ring = clamped >= 80 ? '#138A62' : clamped >= 50 ? '#B7791F' : '#C24141'
+
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
+      <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#EAF2FF" strokeWidth={stroke} />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke={ring}
+        strokeWidth={stroke}
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        style={{ transition: 'stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+      />
+    </svg>
+  )
+}
+
 function formatLastSync(iso: string | null) {
   if (!iso) return 'Not synced yet'
   const minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
@@ -374,22 +404,39 @@ export default function FeedsSources() {
         )}
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <div className="relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border">
+          <div className="group relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] motion-reduce:transform-none">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[2px] scale-x-0 bg-[#0B5FFF] transition-transform duration-200 ease-out group-hover:scale-x-100"
+            />
             <p className="mb-2 font-label-caps text-label-caps text-slate">Active Feeds</p>
             <h3 className="font-headline-lg text-headline-lg text-ink">{activeFeeds}</h3>
             <p className="mt-4 font-metadata text-metadata text-slate">{sources.length} total sources</p>
           </div>
-          <div className="relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border">
+          <div className="group relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] motion-reduce:transform-none">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[2px] scale-x-0 bg-[#0B5FFF] transition-transform duration-200 ease-out group-hover:scale-x-100"
+            />
             <p className="mb-2 font-label-caps text-label-caps text-slate">Categories</p>
             <h3 className="font-headline-lg text-headline-lg text-ink">{categoryCount}</h3>
             <p className="mt-4 font-metadata text-metadata text-slate">Across your connected feeds</p>
           </div>
-          <div className="relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border">
-            <p className="mb-2 font-label-caps text-label-caps text-slate">Sync Health</p>
-            <h3 className="font-headline-lg text-headline-lg text-semantic-saved">{syncHealth}%</h3>
-            <p className="mt-4 font-metadata text-metadata text-slate">
-              {sources.filter((source) => source.status === 'error').length} feeds need attention
-            </p>
+          <div className="group relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] motion-reduce:transform-none">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[2px] scale-x-0 bg-[#0B5FFF] transition-transform duration-200 ease-out group-hover:scale-x-100"
+            />
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="mb-2 font-label-caps text-label-caps text-slate">Sync Health</p>
+                <h3 className="font-headline-lg text-headline-lg text-ink">{syncHealth}%</h3>
+                <p className="mt-4 font-metadata text-metadata text-slate">
+                  {sources.filter((source) => source.status === 'error').length} feeds need attention
+                </p>
+              </div>
+              <HealthRing percent={syncHealth} />
+            </div>
           </div>
         </div>
 
@@ -423,7 +470,7 @@ export default function FeedsSources() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[800px] text-left">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-canvas/95 backdrop-blur-md">
                   <tr className="font-label-caps text-[10px] text-slate">
                     <th className="px-7 py-4 font-semibold">Source</th>
                     <th className="px-7 py-4 font-semibold">Category</th>
@@ -436,7 +483,7 @@ export default function FeedsSources() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filteredSources.map((source) => (
-                    <tr key={source.id} className="transition-colors hover:bg-surface-container-low/60">
+                    <tr key={source.id} className="transition-colors hover:bg-[#0B5FFF]/[0.04]">
                       <td className="px-7 py-4">
                         <div className="flex max-w-md flex-col">
                           <span className="font-body-sm text-body-sm font-semibold text-ink">
@@ -568,8 +615,22 @@ export default function FeedsSources() {
                   {validation === 'checking' && (
                     <div className="absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin rounded-full border-2 border-[#0B5FFF]/30 border-t-[#0B5FFF]" />
                   )}
+                  {validation === 'valid' && (
+                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-[20px] text-semantic-saved">
+                      check_circle
+                    </span>
+                  )}
+                  {validation === 'invalid' && (
+                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-[20px] text-error">
+                      error
+                    </span>
+                  )}
                 </div>
-                <p className={`mt-2 font-metadata text-metadata ${validationMessage.color}`}>
+                <p
+                  className={`mt-2 flex items-center gap-1.5 font-metadata text-metadata ${validationMessage.color} ${
+                    validation === 'valid' ? 'rounded-lg bg-semantic-saved/10 px-2.5 py-1.5' : ''
+                  }`}
+                >
                   {validationMessage.text}
                 </p>
               </div>

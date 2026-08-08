@@ -68,6 +68,39 @@ function getArticle(match: Match): Article | null {
   return match.articles ?? match.article ?? null
 }
 
+/** Compact relevance ring for story cards — the same signature visual used
+ * on the Dashboard, scaled down. Decorative only; the score itself is
+ * untouched. */
+function RelevanceRing({ score, size = 34 }: { score: number; size?: number }) {
+  const stroke = 3
+  const radius = (size - stroke * 2) / 2
+  const circumference = 2 * Math.PI * radius
+  const clamped = Math.min(Math.max(score, 0), 100)
+  const offset = circumference * (1 - clamped / 100)
+  const ring = clamped >= 80 ? '#0B5FFF' : clamped >= 50 ? '#2F73FF' : '#94A3B8'
+
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 text-ink">
+      <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#EAF2FF" strokeWidth={stroke} />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke={ring}
+        strokeWidth={stroke}
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+      <text x="50%" y="51%" dominantBaseline="middle" textAnchor="middle" fontSize={size * 0.32} fontWeight={700} fill="currentColor">
+        {clamped}
+      </text>
+    </svg>
+  )
+}
+
 export default function CreativeLab() {
   const { workspace } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -385,16 +418,14 @@ export default function CreativeLab() {
                     onClick={() =>
                       handleMatchSelect(match.id)
                     }
-                    className={`block w-full rounded-2xl p-5 text-left ring-1 transition-colors ${isSelected
-                        ? 'bg-surface-container-low ring-[#0B5FFF]'
-                        : 'bg-canvas ring-border hover:bg-surface-container-low/60'
+                    className={`flex w-full items-start gap-4 rounded-2xl p-5 text-left ring-1 transition-all duration-200 motion-reduce:transform-none ${isSelected
+                        ? 'bg-gradient-to-r from-signal-blue-tint to-canvas ring-[#0B5FFF] shadow-[0_8px_20px_-10px_rgba(11,95,255,0.35)]'
+                        : 'bg-canvas ring-border hover:-translate-y-px hover:translate-x-[2px] hover:bg-surface-container-low/60 hover:shadow-[0_8px_20px_-12px_rgba(17,24,39,0.14)]'
                       }`}
                   >
+                    <RelevanceRing score={match.relevance_score} />
+                    <div className="min-w-0 flex-1">
                     <div className="mb-3 flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-[#0B5FFF]/10 px-2.5 py-1 font-label-caps text-[10px] text-[#0B5FFF]">
-                        {match.relevance_score}% relevance
-                      </span>
-
                       {match.is_time_sensitive && (
                         <span className="rounded-full bg-error/10 px-2.5 py-1 font-label-caps text-[10px] text-error">
                           Time-sensitive
@@ -441,20 +472,31 @@ export default function CreativeLab() {
                           </span>
                         </div>
                       )}
+                    </div>
                   </button>
                 )
               })}
           </div>
 
           <div className="order-2 min-w-0 space-y-6">
-            <div className="rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-6 lg:p-7">
-              <h3 className="mb-5 flex items-center gap-2 font-section-header text-section-header text-ink">
-                <span className="material-symbols-outlined text-[19px] text-[#0B5FFF]">
-                  edit_square
-                </span>
-                Campaign Architect
-              </h3>
+            <div className="overflow-hidden rounded-2xl bg-canvas ring-1 ring-border">
+              <div className="relative overflow-hidden bg-ink px-4 py-5 sm:px-6 lg:px-7">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-[#0B5FFF]/25 blur-3xl"
+                />
+                <h3 className="relative flex items-center gap-2 font-section-header text-section-header text-white">
+                  <span className="material-symbols-outlined text-[19px] text-[#2F73FF]">
+                    edit_square
+                  </span>
+                  Campaign Architect
+                </h3>
+                <p className="relative mt-1 font-metadata text-metadata text-white/50">
+                  AI-assisted PR direction workbench
+                </p>
+              </div>
 
+              <div className="p-4 sm:p-6 lg:p-7">
               {selectedMatch && (
                 <div className="mb-5 rounded-xl bg-surface-container-low p-4">
                   <p className="font-label-caps text-label-caps text-slate">
@@ -487,8 +529,12 @@ export default function CreativeLab() {
                 type="button"
                 onClick={handleGenerate}
                 disabled={!selectedMatch || generating}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-4 py-3.5 font-body-sm text-body-sm font-semibold text-white transition-all hover:bg-[#0B5FFF] disabled:cursor-not-allowed disabled:opacity-50"
+                className="group/generate relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-ink px-4 py-3.5 font-body-sm text-body-sm font-semibold text-white transition-all hover:bg-[#0B5FFF] disabled:cursor-not-allowed disabled:opacity-50"
               >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-white/20 opacity-0 transition-all duration-500 ease-out group-hover/generate:left-full group-hover/generate:opacity-100 motion-reduce:hidden"
+                />
                 {generating ? (
                   <>
                     <span className="material-symbols-outlined animate-spin text-[19px]">
@@ -505,7 +551,20 @@ export default function CreativeLab() {
                   </>
                 )}
               </button>
+              </div>
             </div>
+
+            {generating && !result && (
+              <div className="space-y-5 rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-6 lg:p-7">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="space-y-2">
+                    <div className="h-3 w-24 animate-pulse rounded-full bg-surface-container-low" />
+                    <div className="h-4 w-full animate-pulse rounded-full bg-surface-container-low" />
+                    <div className="h-4 w-4/5 animate-pulse rounded-full bg-surface-container-low" />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {result && (
               <div className="space-y-5 rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-6 lg:p-7">
