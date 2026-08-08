@@ -41,14 +41,18 @@ export async function updateMonitoringStatus(
     .eq('id', projectId)
     .eq('monitoring_status', 'setup_incomplete')
     .select()
-    .single()
+    .maybeSingle()   
 
   if (error) {
     console.error('PROJECT ACTIVATION ERROR:', error)
     throw error
   }
 
-  console.log('PROJECT ACTIVATED:', data)
+  if (data) {
+    console.log('PROJECT ACTIVATED:', data)
+  } else {
+    console.log('PROJECT ALREADY ACTIVE OR NOT ELIGIBLE, SKIPPING:', projectId)
+  }
 
   return 'active'
 }
