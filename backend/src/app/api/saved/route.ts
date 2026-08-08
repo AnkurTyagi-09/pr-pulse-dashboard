@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     const directionIds = (items ?? []).filter((i) => i.item_type === 'pr_direction').map((i) => i.original_record_id)
     const storyIds = (items ?? []).filter((i) => i.item_type === 'story').map((i) => i.original_record_id)
 
-    const [opportunities, directions, articles] = await Promise.all([
+    const [opportunities, directions, storyMatches] = await Promise.all([
       opportunityIds.length
         ? supabase
             .from('opportunities')
@@ -55,12 +55,14 @@ export async function GET(request: Request) {
       directionIds.length
         ? supabase.from('pr_direction_versions').select('pr_direction_id, content').in('pr_direction_id', directionIds)
         : { data: [] },
-      storyIds.length ? supabase.from('articles').select('id, headline, excerpt, publication').in('id', storyIds) : { data: [] },
+      storyIds.length
+        ? supabase.from('article_matches').select('id, articles(headline, excerpt, publication)').in('id', storyIds)
+        : { data: [] },
     ])
 
     const opportunityMap = new Map((opportunities.data ?? []).map((o: any) => [o.id, o]))
     const directionMap = new Map((directions.data ?? []).map((d: any) => [d.pr_direction_id, d]))
-    const articleMap = new Map((articles.data ?? []).map((a: any) => [a.id, a]))
+    const storyMatchMap = new Map((storyMatches.data ?? []).map((m: any) => [m.id, m]))
 
     const enriched = (items ?? []).map((item) => {
       let preview: { title: string; description: string | null } | null = null
@@ -73,7 +75,8 @@ export async function GET(request: Request) {
         const version = directionMap.get(item.original_record_id)
         preview = version ? { title: version.content?.angle ?? 'PR Direction', description: version.content?.whyRelevantNow } : null
       } else if (item.item_type === 'story') {
-        const article = articleMap.get(item.original_record_id)
+        const match = storyMatchMap.get(item.original_record_id)
+        const article = Array.isArray(match?.articles) ? match.articles[0] : match?.articles
         preview = article ? { title: article.headline, description: article.excerpt } : null
       }
 
