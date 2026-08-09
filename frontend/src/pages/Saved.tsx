@@ -21,9 +21,9 @@ const filters: { key: 'all' | SavedItemType; label: string }[] = [
 ]
 
 const typeAccent: Record<SavedItemType, string> = {
-  story: '#0B5FFF',
-  opportunity: '#10B981',
-  pr_direction: '#7C3AED',
+  story: '#0B5FFF', // trust-blue-600
+  opportunity: '#138A62', // spec success — matches Projects/Dashboard "Saved"/"Healthy" states
+  pr_direction: '#6558D9', // spec ai-accent — reserved for AI-generated content, per spec section 4
 }
 
 const typeIcon: Record<SavedItemType, string> = {
@@ -137,7 +137,7 @@ export default function Saved() {
             {items.map((item) => {
               const accent = typeAccent[item.item_type]
               return (
-                <article key={item.id} className="group min-w-0 rounded-2xl bg-canvas p-4 ring-1 ring-border transition-all hover:ring-[#0B5FFF]/30 sm:p-6">
+                <article key={item.id} className="group min-w-0 rounded-2xl bg-canvas p-4 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] hover:ring-[#0B5FFF]/30 motion-reduce:transform-none sm:p-6">
                   <div className="mb-4 flex min-w-0 items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: `${accent}1A`, color: accent }}>
@@ -194,7 +194,7 @@ export default function Saved() {
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low">
                       <div
-                        className="h-full rounded-full"
+                        className="h-full rounded-full transition-[width] duration-700 ease-out"
                         style={{ width: `${(counts[type] / maxCount) * 100}%`, backgroundColor: typeAccent[type] }}
                       />
                     </div>

@@ -376,7 +376,7 @@ function HelpCard({ article }: { article: HelpArticle }) {
       <p className="mt-2 flex-1 font-body-sm text-body-sm leading-relaxed text-slate">{article.description}</p>
       <span className="mt-5 inline-flex items-center gap-2 font-body-sm text-body-sm font-semibold text-[#0B5FFF]">
         Open section
-        <span className="material-symbols-outlined text-[17px]">arrow_forward</span>
+        <span className="material-symbols-outlined text-[17px] transition-transform group-hover:translate-x-0.5">arrow_forward</span>
       </span>
     </>
   )
@@ -388,7 +388,7 @@ function HelpCard({ article }: { article: HelpArticle }) {
   return (
     <Link
       to={article.to}
-      className="flex min-w-0 flex-col rounded-2xl bg-canvas p-5 ring-1 ring-border transition-all hover:ring-[#0B5FFF]/40 sm:p-6"
+      className="group flex min-w-0 flex-col rounded-2xl bg-canvas p-5 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] hover:ring-[#0B5FFF]/40 motion-reduce:transform-none sm:p-6"
     >
       {content}
     </Link>

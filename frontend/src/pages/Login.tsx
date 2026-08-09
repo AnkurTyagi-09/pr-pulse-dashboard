@@ -87,6 +87,15 @@ export default function Login() {
           <p className="mt-10 max-w-xs font-section-header text-section-header leading-relaxed text-white">
             AI-assisted PR workflow, built simply.
           </p>
+          <div aria-hidden="true" className="mt-6 flex items-end gap-1 opacity-40">
+            {[5, 9, 4, 13, 7, 15, 6, 10, 5, 12].map((h, i) => (
+              <span
+                key={i}
+                className="w-1 rounded-full bg-[#2F73FF] motion-safe:animate-pulse"
+                style={{ height: h, animationDelay: `${i * 90}ms`, animationDuration: '2.4s' }}
+              />
+            ))}
+          </div>
         </div>
 
         <div className="relative z-10 my-10 flex flex-col gap-4 xl:gap-6">
@@ -148,7 +157,7 @@ export default function Login() {
             type="button"
             onClick={() => void handleGoogleSignIn()}
             disabled={submitting}
-            className="mb-7 flex h-12 w-full min-w-0 items-center justify-center gap-3 rounded-full bg-surface-container-low px-4 transition-colors hover:bg-surface-container active:scale-[0.98] disabled:opacity-60 sm:mb-8"
+            className="mb-7 flex h-12 w-full min-w-0 items-center justify-center gap-3 rounded-full bg-surface-container-low px-4 transition-all duration-200 hover:-translate-y-px hover:bg-surface-container active:scale-[0.98] disabled:opacity-60 motion-reduce:transform-none sm:mb-8"
           >
             <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -255,7 +264,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={submitting}
-              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 font-body-sm font-semibold text-white transition-colors hover:bg-[#0B5FFF] active:scale-[0.98] disabled:opacity-70"
+              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 font-body-sm font-semibold text-white transition-all duration-200 hover:-translate-y-px hover:bg-[#0B5FFF] hover:shadow-[0_10px_24px_-8px_rgba(11,95,255,0.5)] active:scale-[0.98] disabled:opacity-70 motion-reduce:transform-none"
             >
               {submitting ? (
                 <>
