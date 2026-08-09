@@ -59,6 +59,15 @@ type PromoteResponse = {
   }
 }
 
+// NOTE: `id` here is an assumption — the generate endpoint's response wasn't
+// previously typed with an id at all (that's the root cause of the bug: there
+// was nothing to save). If your backend returns the new direction/version's
+// id under a different key, update this type and the `generated.version.id`
+// read in handleGenerate to match.
+type GenerateResponse = {
+  version: { id?: string; content: DirectionContent }
+}
+
 function readMatches(response: MatchesResponse): Match[] {
   if (Array.isArray(response)) return response
   return response.matches ?? response.signalFeed ?? response.data ?? []
@@ -120,6 +129,11 @@ export default function CreativeLab() {
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<DirectionContent | null>(null)
+  const [resultId, setResultId] = useState<string | null>(null)
+  const [resultOpportunityId, setResultOpportunityId] = useState<string | null>(null)
+  const [savingDirection, setSavingDirection] = useState(false)
+  const [directionSaved, setDirectionSaved] = useState(false)
+  const [saveMessage, setSaveMessage] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -255,6 +269,10 @@ export default function CreativeLab() {
     setSelectedProjectId(projectId)
     setSelectedMatchId(null)
     setResult(null)
+    setResultId(null)
+    setResultOpportunityId(null)
+    setDirectionSaved(false)
+    setSaveMessage(null)
     setRelevanceThreshold(60)
 
     setSearchParams(
@@ -266,6 +284,10 @@ export default function CreativeLab() {
   const handleMatchSelect = (matchId: string) => {
     setSelectedMatchId(matchId)
     setResult(null)
+    setResultId(null)
+    setResultOpportunityId(null)
+    setDirectionSaved(false)
+    setSaveMessage(null)
 
     if (selectedProjectId) {
       setSearchParams(
@@ -284,20 +306,24 @@ export default function CreativeLab() {
     setGenerating(true)
     setError(null)
     setResult(null)
+    setResultId(null)
+    setResultOpportunityId(null)
+    setDirectionSaved(false)
+    setSaveMessage(null)
 
     try {
       const promoted = await api.post<PromoteResponse>(
         `/api/matches/${selectedMatchId}/promote`,
       )
 
-      const generated = await api.post<{
-        version: { content: DirectionContent }
-      }>('/api/creative-lab/generate', {
+      const generated = await api.post<GenerateResponse>('/api/creative-lab/generate', {
         opportunityId: promoted.opportunity.id,
         userInstructions: instructions.trim() || undefined,
       })
 
       setResult(generated.version.content)
+      setResultId(generated.version.id ?? null)
+      setResultOpportunityId(promoted.opportunity.id)
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -306,6 +332,37 @@ export default function CreativeLab() {
       )
     } finally {
       setGenerating(false)
+    }
+  }
+
+  const handleSaveDirection = async () => {
+    if (!workspace || !selectedMatch || directionSaved) return
+
+    // Prefer the direction/version's own id; fall back to the opportunity id
+    // if the generate endpoint doesn't return one, so the button still does
+    // something useful rather than silently failing.
+    const originalRecordId = resultId ?? resultOpportunityId
+    if (!originalRecordId) {
+      setSaveMessage("Couldn't identify this direction to save — try regenerating.")
+      return
+    }
+
+    setSavingDirection(true)
+    setSaveMessage(null)
+    try {
+      await api.post('/api/saved', {
+        workspaceId: workspace.id,
+        projectId: selectedMatch.project_id,
+        itemType: 'pr_direction',
+        originalRecordId,
+        status: 'new',
+      })
+      setDirectionSaved(true)
+      setSaveMessage('Saved — find it under Saved Assets.')
+    } catch (err) {
+      setSaveMessage(err instanceof ApiError ? err.message : 'Failed to save this direction.')
+    } finally {
+      setSavingDirection(false)
     }
   }
 
@@ -568,6 +625,36 @@ export default function CreativeLab() {
 
             {result && (
               <div className="space-y-5 rounded-2xl bg-canvas p-4 ring-1 ring-border sm:p-6 lg:p-7">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+                  <div>
+                    <h4 className="font-section-header text-section-header text-ink">Generated direction</h4>
+                    {saveMessage && (
+                      <p className="mt-1 font-metadata text-metadata text-slate">{saveMessage}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveDirection}
+                    disabled={savingDirection || directionSaved}
+                    className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-white px-4 py-2 font-body-sm text-body-sm font-semibold text-ink transition-colors hover:bg-surface-container-low disabled:cursor-default disabled:opacity-80"
+                  >
+                    {savingDirection && (
+                      <span className="material-symbols-outlined animate-spin text-[16px]">sync</span>
+                    )}
+                    {directionSaved ? (
+                      <>
+                        <span className="material-symbols-outlined text-[16px] text-semantic-saved">bookmark</span>
+                        Saved
+                      </>
+                    ) : (
+                      <>
+                        <span className="material-symbols-outlined text-[16px]">bookmark_border</span>
+                        Save direction
+                      </>
+                    )}
+                  </button>
+                </div>
+
                 <div>
                   <h4 className="mb-1 font-label-caps text-label-caps text-[#0B5FFF]">
                     Angle
