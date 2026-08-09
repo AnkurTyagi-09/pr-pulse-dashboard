@@ -42,7 +42,11 @@ type FeedCreateResponse = Partial<FeedSource> & {
   feed?: FeedSource
   source?: FeedSource
   data?: FeedSource
-  syncResult?: { status: 'success' | 'failed'; itemsFound: number; newItems: number } | null
+  syncResult?: {
+    status: 'success' | 'failed'
+    itemsFound: number
+    newItems: number
+  } | null
 }
 
 type ValidationResponse = {
@@ -77,14 +81,14 @@ function projectCount(source: FeedSource) {
   return 0
 }
 
-/** Compact ring for Sync Health — draws from the existing, already-computed
- * syncHealth percentage. No new metric is invented, just visualized. */
+/** Compact ring for Sync Health. */
 function HealthRing({ percent, size = 56 }: { percent: number; size?: number }) {
   const stroke = 4.5
   const radius = (size - stroke * 2) / 2
   const circumference = 2 * Math.PI * radius
   const clamped = Math.min(Math.max(percent, 0), 100)
   const offset = circumference * (1 - clamped / 100)
+
   const ring = clamped >= 80 ? '#138A62' : clamped >= 50 ? '#B7791F' : '#C24141'
 
   return (
@@ -109,35 +113,44 @@ function HealthRing({ percent, size = 56 }: { percent: number; size?: number }) 
 
 function formatLastSync(iso: string | null) {
   if (!iso) return 'Not synced yet'
+
   const minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
   if (minutes < 60) return `${minutes} min ago`
+
   const hours = Math.round(minutes / 60)
   if (hours < 24) return `${hours}h ago`
+
   return `${Math.round(hours / 24)}d ago`
 }
 
 export default function FeedsSources() {
   const { workspace } = useAuth()
+
   const [sources, setSources] = useState<FeedSource[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
+
   const [feedUrl, setFeedUrl] = useState('')
   const [feedTitle, setFeedTitle] = useState('')
   const [category, setCategory] = useState('Technology')
   const [syncFrequencyMinutes, setSyncFrequencyMinutes] = useState(60)
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([])
+
   const [validation, setValidation] = useState<ValidationState>('idle')
   const [validationError, setValidationError] = useState<string | null>(null)
+
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+
   const [syncingId, setSyncingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const loadData = async () => {
     if (!workspace) return
+
     setLoading(true)
     setError(null)
 
@@ -161,6 +174,7 @@ export default function FeedsSources() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace?.id])
 
+  /** Validate RSS URL. */
   useEffect(() => {
     if (!modalOpen || feedUrl.trim().length < 8) {
       setValidation('idle')
@@ -184,8 +198,11 @@ export default function FeedsSources() {
         }
 
         setValidation('valid')
+
         const detectedTitle = response.title ?? response.feedTitle
-        if (detectedTitle && !feedTitle.trim()) setFeedTitle(detectedTitle)
+        if (detectedTitle && !feedTitle.trim()) {
+          setFeedTitle(detectedTitle)
+        }
       } catch (err) {
         setValidation('invalid')
         setValidationError(err instanceof ApiError ? err.message : 'The feed could not be validated.')
@@ -198,6 +215,7 @@ export default function FeedsSources() {
   const filteredSources = useMemo(() => {
     const query = searchTerm.trim().toLowerCase()
     if (!query) return sources
+
     return sources.filter((source) => {
       return (
         (source.title ?? '').toLowerCase().includes(query) ||
@@ -218,15 +236,12 @@ export default function FeedsSources() {
     setModalOpen(true)
 
     const activeProjects = projects.filter((project) => project.monitoring_status !== 'archived')
-    if (activeProjects.length === 1) {
-      setSelectedProjectIds([activeProjects[0].id])
-    } else {
-      setSelectedProjectIds([])
-    }
+    setSelectedProjectIds(activeProjects.length === 1 ? [activeProjects[0].id] : [])
   }
 
   const closeModal = (force = false) => {
     if (saving && !force) return
+
     setModalOpen(false)
     setFeedUrl('')
     setFeedTitle('')
@@ -243,13 +258,16 @@ export default function FeedsSources() {
     )
   }
 
+  /** Backend logic unchanged. */
   const handleConnectSource = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
     if (!workspace || validation !== 'valid' || selectedProjectIds.length === 0) return
 
     setSaving(true)
     setError(null)
     setSuccess(null)
+
     let createdFeed: FeedSource | null = null
 
     try {
@@ -263,6 +281,7 @@ export default function FeedsSources() {
       })
 
       createdFeed = readCreatedFeed(response)
+
       if (!createdFeed?.id) {
         throw new Error('The feed was created but the backend did not return its ID.')
       }
@@ -277,7 +296,7 @@ export default function FeedsSources() {
           ),
         )
       } catch (linkError) {
-        // Avoid leaving an orphan feed when its project links could not be created.
+        // Avoid orphan feed.
         await api.delete(`/api/feeds/${createdFeed.id}`).catch(() => undefined)
         throw linkError
       }
@@ -291,16 +310,13 @@ export default function FeedsSources() {
           : response.syncResult?.status === 'failed'
             ? ' The initial sync failed — it will retry automatically.'
             : ''
+
       setSuccess(`Source connected to ${selectedProjectIds.length} ${projectWord}.${syncNote}`)
       closeModal(true)
       await loadData()
     } catch (err) {
       setError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Failed to connect the source.',
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Failed to connect the source.',
       )
     } finally {
       setSaving(false)
@@ -311,10 +327,12 @@ export default function FeedsSources() {
     setSyncingId(source.id)
     setError(null)
     setSuccess(null)
+
     try {
-      const result = await api.post<{ syncResult: { status: 'success' | 'failed'; itemsFound: number; newItems: number } }>(
-        `/api/feeds/${source.id}/sync`,
-      )
+      const result = await api.post<{
+        syncResult: { status: 'success' | 'failed'; itemsFound: number; newItems: number }
+      }>(`/api/feeds/${source.id}/sync`)
+
       if (result.syncResult.status === 'success') {
         setSuccess(
           `Synced "${source.title || source.url}" — ${result.syncResult.newItems} new ${
@@ -324,6 +342,7 @@ export default function FeedsSources() {
       } else {
         setError(`Sync failed for "${source.title || source.url}". It will retry automatically.`)
       }
+
       await loadData()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to sync this source.')
@@ -334,8 +353,8 @@ export default function FeedsSources() {
 
   const toggleActive = async (source: FeedSource) => {
     const nextStatus: FeedStatus = source.status === 'active' ? 'paused' : 'active'
-    setError(null)
 
+    setError(null)
     setSources((current) => current.map((item) => (item.id === source.id ? { ...item, status: nextStatus } : item)))
 
     try {
@@ -348,6 +367,7 @@ export default function FeedsSources() {
 
   const handleDelete = async (source: FeedSource) => {
     const label = source.title || source.url
+
     if (!window.confirm(`Remove "${label}"? This deletes the feed and its collected stories for every project using it.`)) {
       return
     }
@@ -380,6 +400,7 @@ export default function FeedsSources() {
   return (
     <div className="min-h-full min-w-0 overflow-x-hidden pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto w-full max-w-[1400px] space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+        {/* PAGE HEADER */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-headline-lg text-[28px] leading-tight text-ink sm:text-headline-lg">Feeds & Sources</h2>
@@ -387,7 +408,9 @@ export default function FeedsSources() {
               Add an RSS source and connect it to one or more monitoring projects.
             </p>
           </div>
+
           <button
+            type="button"
             onClick={openModal}
             className="flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 font-metadata text-metadata font-semibold text-white transition-colors hover:bg-[#0B5FFF] sm:w-auto"
           >
@@ -396,13 +419,17 @@ export default function FeedsSources() {
           </button>
         </div>
 
-        {error && <div className="rounded-xl bg-error/10 px-4 py-3 font-body-sm text-body-sm text-error">{error}</div>}
+        {/* FEEDBACK */}
+        {error && (
+          <div className="rounded-xl bg-error/10 px-4 py-3 font-body-sm text-body-sm text-error">{error}</div>
+        )}
         {success && (
           <div className="rounded-xl bg-semantic-saved/10 px-4 py-3 font-body-sm text-body-sm text-semantic-saved">
             {success}
           </div>
         )}
 
+        {/* STATS */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           <div className="group relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] motion-reduce:transform-none">
             <span
@@ -413,6 +440,7 @@ export default function FeedsSources() {
             <h3 className="font-headline-lg text-headline-lg text-ink">{activeFeeds}</h3>
             <p className="mt-4 font-metadata text-metadata text-slate">{sources.length} total sources</p>
           </div>
+
           <div className="group relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] motion-reduce:transform-none">
             <span
               aria-hidden="true"
@@ -422,6 +450,7 @@ export default function FeedsSources() {
             <h3 className="font-headline-lg text-headline-lg text-ink">{categoryCount}</h3>
             <p className="mt-4 font-metadata text-metadata text-slate">Across your connected feeds</p>
           </div>
+
           <div className="group relative overflow-hidden rounded-2xl bg-canvas p-7 ring-1 ring-border transition-all duration-200 ease-out hover:-translate-y-[3px] hover:shadow-[0_16px_32px_-14px_rgba(6,27,58,0.16)] motion-reduce:transform-none">
             <span
               aria-hidden="true"
@@ -440,6 +469,7 @@ export default function FeedsSources() {
           </div>
         </div>
 
+        {/* SOURCES TABLE */}
         <section className="overflow-hidden rounded-2xl bg-canvas ring-1 ring-border">
           <div className="flex flex-col gap-4 border-b border-border px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
             <h3 className="font-section-header text-section-header text-ink">Connected Sources</h3>
@@ -478,9 +508,10 @@ export default function FeedsSources() {
                     <th className="px-7 py-4 font-semibold">Last Sync</th>
                     <th className="px-7 py-4 font-semibold">Health</th>
                     <th className="px-7 py-4 font-semibold">Status</th>
-                    <th className="px-7 py-4 font-semibold text-right">Actions</th>
+                    <th className="px-7 py-4 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-border">
                   {filteredSources.map((source) => (
                     <tr key={source.id} className="transition-colors hover:bg-[#0B5FFF]/[0.04]">
@@ -492,15 +523,19 @@ export default function FeedsSources() {
                           <span className="truncate font-metadata text-metadata text-slate">{source.url}</span>
                         </div>
                       </td>
+
                       <td className="px-7 py-4">
                         <span className="rounded-full bg-surface-container-low px-2.5 py-1 font-metadata text-metadata text-ink">
                           {source.category || 'Uncategorised'}
                         </span>
                       </td>
+
                       <td className="px-7 py-4 font-body-sm text-body-sm text-slate">{projectCount(source)}</td>
+
                       <td className="px-7 py-4 font-metadata text-metadata text-slate">
                         {formatLastSync(source.last_success_at ?? source.last_fetched_at)}
                       </td>
+
                       <td className="px-7 py-4">
                         {source.status === 'error' || source.consecutive_failures > 0 ? (
                           <span className="inline-flex items-center gap-1.5 font-metadata text-metadata text-error">
@@ -514,6 +549,7 @@ export default function FeedsSources() {
                           </span>
                         )}
                       </td>
+
                       <td className="px-7 py-4">
                         <div className="flex items-center gap-2">
                           <button
@@ -525,11 +561,14 @@ export default function FeedsSources() {
                             className="rounded-full p-1.5 text-slate transition-colors hover:bg-surface-container-low hover:text-[#0B5FFF] disabled:opacity-50"
                           >
                             <span
-                              className={`material-symbols-outlined text-[18px] ${syncingId === source.id ? 'animate-spin' : ''}`}
+                              className={`material-symbols-outlined text-[18px] ${
+                                syncingId === source.id ? 'animate-spin' : ''
+                              }`}
                             >
                               sync
                             </span>
                           </button>
+
                           <button
                             type="button"
                             aria-label={source.status === 'active' ? 'Pause source' : 'Activate source'}
@@ -546,6 +585,7 @@ export default function FeedsSources() {
                           </button>
                         </div>
                       </td>
+
                       <td className="px-7 py-4 text-right">
                         <button
                           type="button"
@@ -555,7 +595,11 @@ export default function FeedsSources() {
                           onClick={() => void handleDelete(source)}
                           className="rounded-full p-1.5 text-slate transition-colors hover:bg-error/10 hover:text-error disabled:opacity-50"
                         >
-                          <span className={`material-symbols-outlined text-[18px] ${deletingId === source.id ? 'animate-spin' : ''}`}>
+                          <span
+                            className={`material-symbols-outlined text-[18px] ${
+                              deletingId === source.id ? 'animate-spin' : ''
+                            }`}
+                          >
                             {deletingId === source.id ? 'sync' : 'delete'}
                           </span>
                         </button>
@@ -569,38 +613,45 @@ export default function FeedsSources() {
         </section>
       </div>
 
+      {/* ADD SOURCE MODAL — frontend layout fix only */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-ink/50 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-ink/50 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm sm:items-center sm:p-4"
           onClick={(event) => event.target === event.currentTarget && closeModal()}
         >
           <form
             onSubmit={handleConnectSource}
-            className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-surface shadow-2xl"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-border p-6">
-              <div>
+            {/* FIXED HEADER */}
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border p-4 sm:p-6">
+              <div className="min-w-0">
                 <h3 className="font-section-header text-section-header text-ink">Add New RSS Source</h3>
                 <p className="mt-1 font-metadata text-metadata text-slate">
                   The selected project links are created automatically.
                 </p>
               </div>
+
               <button
                 type="button"
                 onClick={() => closeModal()}
-                className="rounded-full p-2 transition-colors hover:bg-surface-container-low"
+                disabled={saving}
+                aria-label="Close add source"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate transition-colors hover:bg-surface-container-low hover:text-ink disabled:opacity-50"
               >
-                <span className="material-symbols-outlined text-slate">close</span>
+                <span className="material-symbols-outlined text-[21px]">close</span>
               </button>
             </div>
 
-            <div className="max-h-[70vh] space-y-6 overflow-y-auto p-6 sm:p-8">
+            {/* SCROLLABLE BODY */}
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-6">
               {projects.length === 0 && (
                 <div className="rounded-xl bg-semantic-keyword/10 px-4 py-3 font-body-sm text-body-sm text-ink">
                   Create a project before adding a source. Every source must belong to at least one project.
                 </div>
               )}
 
+              {/* Feed URL */}
               <div>
                 <label className="mb-2 block font-label-caps text-label-caps text-slate">Feed URL</label>
                 <div className="relative">
@@ -612,6 +663,7 @@ export default function FeedsSources() {
                     type="url"
                     required
                   />
+
                   {validation === 'checking' && (
                     <div className="absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin rounded-full border-2 border-[#0B5FFF]/30 border-t-[#0B5FFF]" />
                   )}
@@ -626,6 +678,7 @@ export default function FeedsSources() {
                     </span>
                   )}
                 </div>
+
                 <p
                   className={`mt-2 flex items-center gap-1.5 font-metadata text-metadata ${validationMessage.color} ${
                     validation === 'valid' ? 'rounded-lg bg-semantic-saved/10 px-2.5 py-1.5' : ''
@@ -635,6 +688,7 @@ export default function FeedsSources() {
                 </p>
               </div>
 
+              {/* Source Name */}
               <div>
                 <label className="mb-2 block font-label-caps text-label-caps text-slate">Source Name</label>
                 <input
@@ -646,6 +700,7 @@ export default function FeedsSources() {
                 />
               </div>
 
+              {/* Category / Frequency */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-2 block font-label-caps text-label-caps text-slate">Category</label>
@@ -659,6 +714,7 @@ export default function FeedsSources() {
                     ))}
                   </select>
                 </div>
+
                 <div>
                   <label className="mb-2 block font-label-caps text-label-caps text-slate">Sync Frequency</label>
                   <select
@@ -675,6 +731,7 @@ export default function FeedsSources() {
                 </div>
               </div>
 
+              {/* Project Selection */}
               <div>
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <label className="font-label-caps text-label-caps text-slate">Connect to Projects</label>
@@ -708,24 +765,29 @@ export default function FeedsSources() {
                       <span className="font-body-sm text-body-sm text-ink">{project.name}</span>
                     </label>
                   ))}
+
                   {projects.length === 0 && (
                     <p className="px-3 py-2 font-body-sm text-body-sm text-slate">No projects available.</p>
                   )}
                 </div>
+
                 {projects.length > 0 && selectedProjectIds.length === 0 && (
                   <p className="mt-2 font-metadata text-metadata text-error">Select at least one project.</p>
                 )}
               </div>
 
+              {/* Info */}
               <div className="flex gap-3 rounded-xl bg-[#0B5FFF]/5 p-4">
                 <span className="material-symbols-outlined shrink-0 text-[19px] text-[#0B5FFF]">info</span>
                 <p className="font-body-sm text-body-sm text-[#0B5FFF]">
-                  Saving creates the RSS feed and its project connection together. No manual database insert is required.
+                  Saving creates the RSS feed and its project connection together. No manual database insert is
+                  required.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col-reverse gap-3 bg-surface-container-low p-6 sm:flex-row sm:justify-end">
+            {/* FIXED FOOTER */}
+            <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-border bg-surface-container-low p-4 sm:flex-row sm:justify-end sm:p-6">
               <button
                 type="button"
                 onClick={() => closeModal()}
@@ -734,6 +796,7 @@ export default function FeedsSources() {
               >
                 Cancel
               </button>
+
               <button
                 type="submit"
                 disabled={saving || validation !== 'valid' || selectedProjectIds.length === 0 || projects.length === 0}
