@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api, ApiError } from '../lib/api'
 
@@ -613,15 +614,20 @@ export default function FeedsSources() {
         </section>
       </div>
 
-      {/* ADD SOURCE MODAL — frontend layout fix only */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-ink/50 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-sm sm:items-center sm:p-4"
-          onClick={(event) => event.target === event.currentTarget && closeModal()}
-        >
+      {/* ADD SOURCE MODAL — frontend layout fix only. Rendered via portal
+          directly into document.body so it can never end up trapped inside
+          a lower stacking context created by an ancestor (e.g. a transformed
+          or filtered wrapper elsewhere on the page) — that was hiding the
+          close button behind TopNav despite a higher z-index. */}
+      {modalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-ink/50 px-3 py-[max(1.5rem,env(safe-area-inset-top))] backdrop-blur-sm sm:p-4"
+            onClick={(event) => event.target === event.currentTarget && closeModal()}
+          >
           <form
             onSubmit={handleConnectSource}
-            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl"
+            className="my-auto flex max-h-[calc(100dvh-3rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl"
           >
             {/* FIXED HEADER */}
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border p-4 sm:p-6">
@@ -807,7 +813,8 @@ export default function FeedsSources() {
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
