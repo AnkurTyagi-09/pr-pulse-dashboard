@@ -59,12 +59,13 @@ type PromoteResponse = {
   }
 }
 
-// NOTE: `id` here is an assumption — the generate endpoint's response wasn't
-// previously typed with an id at all (that's the root cause of the bug: there
-// was nothing to save). If your backend returns the new direction/version's
-// id under a different key, update this type and the `generated.version.id`
-// read in handleGenerate to match.
+// The generate endpoint returns both a `direction` (the persistent PR
+// direction record) and a `version` (a specific draft of its content,
+// `version.pr_direction_id` pointing back to `direction.id`). For saving,
+// `direction.id` is the correct id — it's what Saved Assets' `pr_direction`
+// item type should reference, not the version.
 type GenerateResponse = {
+  direction: { id: string }
   version: { id?: string; content: DirectionContent }
 }
 
@@ -129,8 +130,7 @@ export default function CreativeLab() {
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<DirectionContent | null>(null)
-  const [resultId, setResultId] = useState<string | null>(null)
-  const [resultOpportunityId, setResultOpportunityId] = useState<string | null>(null)
+  const [resultDirectionId, setResultDirectionId] = useState<string | null>(null)
   const [savingDirection, setSavingDirection] = useState(false)
   const [directionSaved, setDirectionSaved] = useState(false)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
@@ -269,8 +269,7 @@ export default function CreativeLab() {
     setSelectedProjectId(projectId)
     setSelectedMatchId(null)
     setResult(null)
-    setResultId(null)
-    setResultOpportunityId(null)
+    setResultDirectionId(null)
     setDirectionSaved(false)
     setSaveMessage(null)
     setRelevanceThreshold(60)
@@ -284,8 +283,7 @@ export default function CreativeLab() {
   const handleMatchSelect = (matchId: string) => {
     setSelectedMatchId(matchId)
     setResult(null)
-    setResultId(null)
-    setResultOpportunityId(null)
+    setResultDirectionId(null)
     setDirectionSaved(false)
     setSaveMessage(null)
 
@@ -306,8 +304,7 @@ export default function CreativeLab() {
     setGenerating(true)
     setError(null)
     setResult(null)
-    setResultId(null)
-    setResultOpportunityId(null)
+    setResultDirectionId(null)
     setDirectionSaved(false)
     setSaveMessage(null)
 
@@ -322,8 +319,7 @@ export default function CreativeLab() {
       })
 
       setResult(generated.version.content)
-      setResultId(generated.version.id ?? null)
-      setResultOpportunityId(promoted.opportunity.id)
+      setResultDirectionId(generated.direction.id)
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -338,11 +334,7 @@ export default function CreativeLab() {
   const handleSaveDirection = async () => {
     if (!workspace || !selectedMatch || directionSaved) return
 
-    // Prefer the direction/version's own id; fall back to the opportunity id
-    // if the generate endpoint doesn't return one, so the button still does
-    // something useful rather than silently failing.
-    const originalRecordId = resultId ?? resultOpportunityId
-    if (!originalRecordId) {
+    if (!resultDirectionId) {
       setSaveMessage("Couldn't identify this direction to save — try regenerating.")
       return
     }
@@ -354,7 +346,7 @@ export default function CreativeLab() {
         workspaceId: workspace.id,
         projectId: selectedMatch.project_id,
         itemType: 'pr_direction',
-        originalRecordId,
+        originalRecordId: resultDirectionId,
         status: 'new',
       })
       setDirectionSaved(true)
