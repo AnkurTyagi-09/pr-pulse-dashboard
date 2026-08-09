@@ -133,7 +133,24 @@ export async function POST(request: Request) {
 
     if (versionError) throw versionError
 
-    await supabase.from('pr_directions').update({ current_version_id: version.id }).eq('id', direction.id)
+    // Previously this update's result wasn't checked at all — if it failed
+    // silently (e.g. an RLS policy blocking UPDATE on pr_directions), every
+    // direction would be created with current_version_id permanently null,
+    // which is exactly what breaks the Saved page preview downstream. Now
+    // it throws like every other write in this handler, so a real failure
+    // here surfaces immediately instead of manifesting as "Untitled" three
+    // steps later.
+    const { error: updateError } = await supabase
+      .from('pr_directions')
+      .update({ current_version_id: version.id })
+      .eq('id', direction.id)
+
+    if (updateError) throw updateError
+
+    // Reflect the update in the object we return too, so the API response
+    // matches what's actually in the database instead of showing the
+    // pre-update (current_version_id: null) snapshot.
+    direction.current_version_id = version.id
 
     const sourceRefs = [
       { source_type: 'article', reference: article?.original_url ?? 'unknown' },

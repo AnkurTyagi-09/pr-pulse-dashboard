@@ -52,19 +52,20 @@ export async function GET(request: Request) {
             .select('id, article_matches(articles(headline, excerpt, publication))')
             .in('id', opportunityIds)
         : { data: [] },
-      // Resolve pr_direction previews via each direction's *current* version
-      // (current_version_id), not by an unordered scan of all of that
-      // direction's versions. Fetching by pr_direction_id alone is
-      // non-deterministic once a direction has more than one version (e.g.
-      // after a regenerate) — whichever row Postgres happens to return last
-      // wins the Map, which isn't necessarily the current one. Joining
-      // through current_version_id is always correct and matches what that
-      // column exists for.
+      // Deliberately NOT joining through pr_directions.current_version_id —
+      // that column can be null (e.g. if the update that sets it after
+      // insert fails for any reason), which would silently break every
+      // preview. Instead, fetch every version for these directions ordered
+      // newest-first; the reduce below keeps only the first (i.e. latest)
+      // version seen per direction. This only ever depends on
+      // pr_direction_versions rows existing, which they always do once
+      // generation succeeds.
       directionIds.length
         ? supabase
-            .from('pr_directions')
-            .select('id, pr_direction_versions!pr_directions_current_version_id_fkey(content)')
-            .in('id', directionIds)
+            .from('pr_direction_versions')
+            .select('pr_direction_id, content, version_number')
+            .in('pr_direction_id', directionIds)
+            .order('version_number', { ascending: false })
         : { data: [] },
       storyIds.length
         ? supabase.from('article_matches').select('id, articles(headline, excerpt, publication)').in('id', storyIds)
@@ -72,12 +73,14 @@ export async function GET(request: Request) {
     ])
 
     const opportunityMap = new Map((opportunities.data ?? []).map((o: any) => [o.id, o]))
-    const directionMap = new Map(
-      (directions.data ?? []).map((d: any) => [
-        d.id,
-        Array.isArray(d.pr_direction_versions) ? d.pr_direction_versions[0] : d.pr_direction_versions,
-      ]),
-    )
+    const directionMap = new Map<string, any>()
+    for (const d of directions.data ?? []) {
+      // First row wins per pr_direction_id — since results are ordered by
+      // version_number descending, that's always the latest version.
+      if (!directionMap.has((d as any).pr_direction_id)) {
+        directionMap.set((d as any).pr_direction_id, d)
+      }
+    }
     const storyMatchMap = new Map((storyMatches.data ?? []).map((m: any) => [m.id, m]))
 
     const enriched = (items ?? []).map((item) => {
