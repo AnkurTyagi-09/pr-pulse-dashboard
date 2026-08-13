@@ -1,6 +1,18 @@
 import Parser from 'rss-parser'
 
-const parser = new Parser()
+const FETCH_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+}
+
+const FETCH_TIMEOUT_MS = 8000
+
+const parser = new Parser({
+  headers: FETCH_HEADERS,
+  timeout: FETCH_TIMEOUT_MS,
+})
 
 export type DiscoveredFeed = {
   /** The actual feed URL to store & sync — may differ from the URL the user typed. */
@@ -30,12 +42,24 @@ const COMMON_FEED_PATHS = [
   '/feed.xml',
   '/atom.xml',
   '/index.xml',
+  // Times Internet network (Economic Times, Times of India, etc.) uses a
+  // .cms-suffixed pattern instead of /rss.xml and doesn't advertise a
+  // <link rel="alternate"> tag on its homepage.
+  '/rssfeedstopstories.cms',
+  '/rssfeeds/topstories.cms',
 ]
 
-const FETCH_HEADERS = {
-  'User-Agent':
-    'Mozilla/5.0 (compatible; RepLabsFeedBot/1.0; +https://reputelabs.com/bot)',
-  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response | null> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Pulls <link rel="alternate" type="application/rss+xml|atom+xml" href="..."> out of raw HTML. */
@@ -101,22 +125,18 @@ export async function discoverFeed(inputUrl: string): Promise<DiscoveredFeed | n
   // 2. Fetch the HTML and look for declared feed links.
   let html: string | null = null
 
-  try {
-    const response = await fetch(inputUrl, {
-      headers: FETCH_HEADERS,
-      redirect: 'follow',
-    })
+  const response = await fetchWithTimeout(inputUrl, {
+    headers: FETCH_HEADERS,
+    redirect: 'follow',
+  })
 
-    if (response.ok) {
-      const contentType = response.headers.get('content-type') ?? ''
-      // If the server itself claims this is a feed, trust tryParseFeed's
-      // earlier failure (bad/partial XML) rather than treating it as HTML.
-      if (contentType.includes('html') || contentType.includes('xml') || contentType === '') {
-        html = await response.text()
-      }
+  if (response?.ok) {
+    const contentType = response.headers.get('content-type') ?? ''
+    // If the server itself claims this is a feed, trust tryParseFeed's
+    // earlier failure (bad/partial XML) rather than treating it as HTML.
+    if (contentType.includes('html') || contentType.includes('xml') || contentType === '') {
+      html = await response.text()
     }
-  } catch {
-    html = null
   }
 
   if (html) {
