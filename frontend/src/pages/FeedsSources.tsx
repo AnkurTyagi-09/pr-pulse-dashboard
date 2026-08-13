@@ -52,6 +52,7 @@ type FeedCreateResponse = Partial<FeedSource> & {
 
 type ValidationResponse = {
   valid?: boolean
+  feedUrl?: string | null
   title?: string | null
   feedTitle?: string | null
   error?: string
@@ -140,6 +141,7 @@ export default function FeedsSources() {
 
   const [validation, setValidation] = useState<ValidationState>('idle')
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [discoveredFeedUrl, setDiscoveredFeedUrl] = useState<string | null>(null)
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -180,12 +182,14 @@ export default function FeedsSources() {
     if (!modalOpen || feedUrl.trim().length < 8) {
       setValidation('idle')
       setValidationError(null)
+      setDiscoveredFeedUrl(null)
       return
     }
 
     const timer = window.setTimeout(async () => {
       setValidation('checking')
       setValidationError(null)
+      setDiscoveredFeedUrl(null)
 
       try {
         const response = await api.post<ValidationResponse>('/api/feeds/validate', {
@@ -199,6 +203,13 @@ export default function FeedsSources() {
         }
 
         setValidation('valid')
+
+        // The backend can auto-discover a site's feed from a plain website
+        // URL (e.g. https://economictimes.indiatimes.com/) — surface that
+        // resolved feed URL so the user knows what's actually being saved.
+        if (response.feedUrl && response.feedUrl !== feedUrl.trim()) {
+          setDiscoveredFeedUrl(response.feedUrl)
+        }
 
         const detectedTitle = response.title ?? response.feedTitle
         if (detectedTitle && !feedTitle.trim()) {
@@ -251,6 +262,7 @@ export default function FeedsSources() {
     setSelectedProjectIds([])
     setValidation('idle')
     setValidationError(null)
+    setDiscoveredFeedUrl(null)
   }
 
   const toggleProject = (projectId: string) => {
@@ -392,9 +404,12 @@ export default function FeedsSources() {
   }
 
   const validationMessage = {
-    idle: { text: 'Paste an RSS or Atom feed URL.', color: 'text-slate' },
+    idle: { text: 'Paste an RSS/Atom feed URL, or just a website URL — we\'ll find its feed.', color: 'text-slate' },
     checking: { text: 'Checking the feed with the backend…', color: 'text-slate' },
-    valid: { text: 'Valid feed detected.', color: 'text-semantic-saved' },
+    valid: {
+      text: discoveredFeedUrl ? `Feed found: ${discoveredFeedUrl}` : 'Valid feed detected.',
+      color: 'text-semantic-saved',
+    },
     invalid: { text: validationError ?? 'No valid feed detected.', color: 'text-error' },
   }[validation]
 
@@ -665,7 +680,7 @@ export default function FeedsSources() {
                     value={feedUrl}
                     onChange={(event) => setFeedUrl(event.target.value)}
                     className="w-full rounded-xl bg-surface-container-low px-4 py-3 pr-12 font-body-sm text-body-sm outline-none transition-all focus:ring-2 focus:ring-[#0B5FFF]/30"
-                    placeholder="https://example.com/rss.xml"
+                    placeholder="https://example.com or https://example.com/rss.xml"
                     type="url"
                     required
                   />

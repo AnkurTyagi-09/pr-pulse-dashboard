@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import Parser from 'rss-parser'
 import {
   createSupabaseServerClient,
   requireUser,
   withErrorHandling,
   ApiError,
 } from '@/lib/auth'
+import { discoverFeed } from '@/lib/feedDiscovery'
 import { syncFeedSource } from '@/jobs/feedSync'
 import { runArticleMatching } from '@/jobs/matchArticles'
 
@@ -51,8 +51,9 @@ export async function GET(request: Request) {
 /**
  * POST /api/feeds
  *
- * Validates that the supplied URL is an RSS/Atom feed, saves it, immediately
- * syncs current items, and then runs article matching.
+ * Accepts either a direct RSS/Atom feed URL OR a plain website URL (e.g.
+ * https://economictimes.indiatimes.com/). The real feed is auto-discovered
+ * via discoverFeed(), then saved, synced immediately, and matched.
  */
 export async function POST(request: Request) {
   return withErrorHandling(async () => {
@@ -61,11 +62,25 @@ export async function POST(request: Request) {
 
     const body = createSchema.parse(await request.json())
 
+    const discovered = await discoverFeed(body.url)
+
+    if (!discovered) {
+      throw new ApiError(
+        422,
+        'No RSS or Atom feed could be found for that URL.',
+      )
+    }
+
+    // Always store the resolved feed URL, not the homepage the user typed —
+    // otherwise scheduled syncs would keep failing the same way validation
+    // used to.
+    const feedUrl = discovered.feedUrl
+
     const { data: existing, error: existingError } = await supabase
       .from('feed_sources')
       .select('*')
       .eq('workspace_id', body.workspaceId)
-      .eq('url', body.url)
+      .eq('url', feedUrl)
       .maybeSingle()
 
     if (existingError) throw existingError
@@ -77,25 +92,12 @@ export async function POST(request: Request) {
       })
     }
 
-    const parser = new Parser()
-    let feedTitle: string | null = null
-
-    try {
-      const feed = await parser.parseURL(body.url)
-      feedTitle = feed.title ?? null
-    } catch {
-      throw new ApiError(
-        422,
-        'That URL does not look like a valid RSS or Atom feed.',
-      )
-    }
-
     const { data, error } = await supabase
       .from('feed_sources')
       .insert({
         workspace_id: body.workspaceId,
-        url: body.url,
-        title: feedTitle,
+        url: feedUrl,
+        title: discovered.title,
         category: body.category,
         sync_frequency_minutes: body.syncFrequencyMinutes ?? 60,
         status: 'active',
