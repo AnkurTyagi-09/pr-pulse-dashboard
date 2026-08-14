@@ -31,14 +31,12 @@ type DashboardResponse = {
 }
 
 type SortMode = 'relevance' | 'recent'
-type TimeBucket = 'Today' | 'This week' | 'Earlier'
 
 // Single restrained accent — Trust Blue, the product's one interactive
 // accent color (see Sidebar/TopNav/Projects). Every tinted surface on this
 // page is a tonal variant of this one hue rather than a rotating rainbow,
 // which is what keeps a dense data screen feeling calm and "one product."
 const ACCENT = '#0B5FFF' // trust-blue-600
-const ACCENT_DEEP = '#084FD1' // trust-blue-700, hover/pressed state
 const ACCENT_MID = '#2F73FF' // trust-blue-500, mid-relevance ring
 
 // Every stat tile shares the same neutral white surface and the same
@@ -56,12 +54,9 @@ function timeAgo(iso: string | null) {
   return `${Math.round(hours / 24)}d ago`
 }
 
-function dayBucket(iso: string | null): TimeBucket {
-  if (!iso) return 'Earlier'
-  const diffDays = (Date.now() - new Date(iso).getTime()) / 86400000
-  if (diffDays < 1) return 'Today'
-  if (diffDays < 7) return 'This week'
-  return 'Earlier'
+function isToday(iso: string | null) {
+  if (!iso) return false
+  return (Date.now() - new Date(iso).getTime()) / 86400000 < 1
 }
 
 function getOpportunity(match: SignalMatch) {
@@ -132,11 +127,19 @@ function PulseRing({ score, size = 40, halo = false }: { score: number; size?: n
   )
 }
 
+type ProjectGroup = {
+  projectId: string
+  projectName: string
+  signals: SignalMatch[]
+  opportunityCount: number
+  newCount: number
+  topScore: number
+}
+
 export default function Dashboard() {
   const { workspace } = useAuth()
   const navigate = useNavigate()
   const [data, setData] = useState<DashboardResponse | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [generateMessage, setGenerateMessage] = useState<string | null>(null)
@@ -144,8 +147,9 @@ export default function Dashboard() {
   const [savedMatchIds, setSavedMatchIds] = useState<Set<string>>(new Set())
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [projectFilter, setProjectFilter] = useState('all')
   const [sortMode, setSortMode] = useState<SortMode>('relevance')
+  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set())
+  const [hasAutoExpanded, setHasAutoExpanded] = useState(false)
 
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -185,7 +189,6 @@ export default function Dashboard() {
         )
         if (cancelled) return
         setData(res)
-        setSelectedId(res.signalFeed[0]?.id ?? null)
       } catch (err) {
         if (cancelled) return
         setError(err instanceof ApiError ? err.message : 'Failed to load dashboard data.')
@@ -201,49 +204,87 @@ export default function Dashboard() {
     }
   }, [workspace])
 
-  const selected = data?.signalFeed.find((s) => s.id === selectedId) ?? data?.signalFeed[0] ?? null
-
-  const projectOptions = useMemo(() => {
-    if (!data) return []
-    const names = new Set<string>()
-    data.signalFeed.forEach((s) => {
-      if (s.projects?.name) names.add(s.projects.name)
-    })
-    return Array.from(names)
-  }, [data])
-
   const filteredFeed = useMemo(() => {
     if (!data) return []
     const query = searchQuery.trim().toLowerCase()
-
-    const base = data.signalFeed.filter((s) => {
-      if (projectFilter !== 'all' && s.projects?.name !== projectFilter) return false
-      if (!query) return true
+    if (!query) return data.signalFeed
+    return data.signalFeed.filter((s) => {
       const haystack = [
         s.articles?.headline ?? '',
         s.articles?.excerpt ?? '',
+        s.projects?.name ?? '',
         ...s.matched_keywords,
       ]
         .join(' ')
         .toLowerCase()
       return haystack.includes(query)
     })
+  }, [data, searchQuery])
 
-    return [...base].sort((a, b) => {
-      if (sortMode === 'relevance') return b.relevance_score - a.relevance_score
-      const aTime = a.articles?.published_at ? new Date(a.articles.published_at).getTime() : 0
-      const bTime = b.articles?.published_at ? new Date(b.articles.published_at).getTime() : 0
-      return bTime - aTime
-    })
-  }, [data, searchQuery, projectFilter, sortMode])
+  // The core reorganization: signals are grouped by project first, not
+  // dumped into one flat feed. Each project becomes its own accordion
+  // section so the page reads as "here's what's happening per project,"
+  // not "here's every signal, pick one" — that flat pick-one shape is what
+  // Creative Lab owns.
+  const projectGroups = useMemo<ProjectGroup[]>(() => {
+    const byProject = new Map<string, ProjectGroup>()
 
-  const groupedFeed = useMemo(() => {
-    const groups: Record<TimeBucket, SignalMatch[]> = { Today: [], 'This week': [], Earlier: [] }
-    filteredFeed.forEach((s) => {
-      groups[dayBucket(s.articles?.published_at ?? null)].push(s)
+    filteredFeed.forEach((signal) => {
+      const key = signal.project_id
+      const name = signal.projects?.name ?? 'Unassigned'
+      if (!byProject.has(key)) {
+        byProject.set(key, {
+          projectId: key,
+          projectName: name,
+          signals: [],
+          opportunityCount: 0,
+          newCount: 0,
+          topScore: 0,
+        })
+      }
+      const group = byProject.get(key)!
+      group.signals.push(signal)
+      if (getOpportunity(signal)) group.opportunityCount += 1
+      if (isToday(signal.articles?.published_at ?? null)) group.newCount += 1
+      group.topScore = Math.max(group.topScore, signal.relevance_score)
     })
-    return groups
-  }, [filteredFeed])
+
+    const groups = Array.from(byProject.values()).map((group) => ({
+      ...group,
+      signals: [...group.signals].sort((a, b) => {
+        if (sortMode === 'relevance') return b.relevance_score - a.relevance_score
+        const aTime = a.articles?.published_at ? new Date(a.articles.published_at).getTime() : 0
+        const bTime = b.articles?.published_at ? new Date(b.articles.published_at).getTime() : 0
+        return bTime - aTime
+      }),
+    }))
+
+    // Projects with opportunities waiting, then highest relevance, surface first —
+    // the whole point of grouping is "which project needs my attention," in order.
+    return groups.sort((a, b) => {
+      if (b.opportunityCount !== a.opportunityCount) return b.opportunityCount - a.opportunityCount
+      return b.topScore - a.topScore
+    })
+  }, [filteredFeed, sortMode])
+
+  // Auto-expand the projects that actually have something worth surfacing
+  // (an opportunity waiting) the first time data loads, so the page opens
+  // useful without every section needing a manual click.
+  useEffect(() => {
+    if (hasAutoExpanded || projectGroups.length === 0) return
+    const withOpportunities = projectGroups.filter((g) => g.opportunityCount > 0).map((g) => g.projectId)
+    setExpandedProjects(new Set(withOpportunities.length > 0 ? withOpportunities : [projectGroups[0].projectId]))
+    setHasAutoExpanded(true)
+  }, [projectGroups, hasAutoExpanded])
+
+  const toggleProject = (projectId: string) => {
+    setExpandedProjects((prev) => {
+      const next = new Set(prev)
+      if (next.has(projectId)) next.delete(projectId)
+      else next.add(projectId)
+      return next
+    })
+  }
 
   const pulseSummary = data
     ? `${data.newStories} new ${data.newStories === 1 ? 'story matches' : 'stories match'} your keywords this week` +
@@ -252,35 +293,23 @@ export default function Dashboard() {
         : ' — nothing at opportunity threshold yet.')
     : ''
 
-  const handleDevelopDirection = () => {
-    if (!selected) return
-    const opportunity = getOpportunity(selected)
-    if (!opportunity) {
-      setGenerateMessage("This match hasn't crossed the opportunity threshold yet — nothing to develop.")
-      return
-    }
-    navigate(`/creative-lab?projectId=${selected.project_id}&matchId=${selected.id}`)
-  }
-
-  const handleAddToLab = async () => {
-    if (!selected || !workspace) return
-    const opportunity = getOpportunity(selected)
+  const handleAddToLab = async (signal: SignalMatch) => {
+    if (!workspace || savedMatchIds.has(signal.id)) return
+    const opportunity = getOpportunity(signal)
     const itemType = opportunity ? 'opportunity' : 'story'
-    const itemId = opportunity ? opportunity.id : selected.id
+    const itemId = opportunity ? opportunity.id : signal.id
 
-    if (savedMatchIds.has(selected.id)) return
-
-    setSavingId(selected.id)
+    setSavingId(signal.id)
     setGenerateMessage(null)
     try {
       await api.post('/api/saved', {
         workspaceId: workspace.id,
-        projectId: selected.project_id,
+        projectId: signal.project_id,
         itemType,
         originalRecordId: itemId,
         status: 'new',
       })
-      setSavedMatchIds((prev) => new Set(prev).add(selected.id))
+      setSavedMatchIds((prev) => new Set(prev).add(signal.id))
       setGenerateMessage('Saved — find it under Saved Assets.')
     } catch (err) {
       setGenerateMessage(err instanceof ApiError ? err.message : 'Failed to save this item.')
@@ -420,237 +449,176 @@ export default function Dashboard() {
         )}
       </section>
 
-      {/* Main Monitoring View */}
-      <section className="flex min-w-0 flex-col gap-6 px-4 pb-8 sm:px-6 sm:pb-10 lg:px-10 xl:h-[calc(100dvh-300px)] xl:min-h-[520px] xl:flex-row xl:gap-8 xl:overflow-hidden">
-        {/* Left: Signal Feed */}
-        <div className="flex min-h-0 w-full flex-col overflow-visible rounded-2xl border border-border bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)] xl:w-7/12 xl:overflow-hidden">
-          <div className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:px-7 sm:py-5">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-section-header text-section-header text-ink">Signal Feed</h3>
-              <div className="flex shrink-0 gap-1">
+      {/* Project-grouped monitoring view */}
+      <section className="flex min-w-0 flex-col gap-4 px-4 pb-8 sm:px-6 sm:pb-10 lg:px-10">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="font-section-header text-section-header text-ink">Signals by Project</h3>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative">
+              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[16px] text-slate">
+                search
+              </span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search headlines, keywords, projects…"
+                className="w-full rounded-xl bg-white py-2.5 pl-9 pr-3 font-body-sm text-body-sm text-ink outline-none ring-1 ring-border placeholder:text-slate focus:ring-2 focus:ring-[#0B5FFF]/30 sm:w-72"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setSortMode((m) => (m === 'relevance' ? 'recent' : 'relevance'))}
+              className="flex shrink-0 items-center justify-center gap-1 rounded-xl bg-white px-3 py-2.5 font-label-caps text-[11px] text-slate ring-1 ring-border transition-colors hover:bg-surface-container-low"
+            >
+              <span className="material-symbols-outlined text-[16px]">sort</span>
+              {sortMode === 'relevance' ? 'Most relevant' : 'Most recent'}
+            </button>
+          </div>
+        </div>
+
+        {loading && (
+          <div className="space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-white" />
+            ))}
+          </div>
+        )}
+
+        {!loading && data && data.signalFeed.length === 0 && (
+          <div className="rounded-2xl border border-border bg-white p-7 font-body-sm text-body-sm text-slate">
+            No matches yet — add projects, keywords, and feed sources to start seeing signals here.
+          </div>
+        )}
+
+        {!loading && data && data.signalFeed.length > 0 && projectGroups.length === 0 && (
+          <div className="rounded-2xl border border-border bg-white p-7 font-body-sm text-body-sm text-slate">
+            No signals match your search — try clearing it.
+          </div>
+        )}
+
+        {generateMessage && (
+          <div className="rounded-xl bg-signal-blue-tint px-4 py-2.5 font-body-sm text-body-sm text-secondary">
+            {generateMessage}
+          </div>
+        )}
+
+        <div className="space-y-4">
+          {projectGroups.map((group) => {
+            const isExpanded = expandedProjects.has(group.projectId)
+            return (
+              <div
+                key={group.projectId}
+                className="overflow-hidden rounded-2xl border border-border bg-white shadow-[0_1px_2px_rgba(17,24,39,0.04)]"
+              >
                 <button
                   type="button"
-                  onClick={() => setSortMode((m) => (m === 'relevance' ? 'recent' : 'relevance'))}
-                  className="flex items-center gap-1 rounded-lg px-3 py-1.5 font-label-caps text-[11px] text-slate transition-colors hover:bg-surface-container-low"
+                  onClick={() => toggleProject(group.projectId)}
+                  className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-surface-container-low/60 sm:px-7"
                 >
-                  <span className="material-symbols-outlined text-[16px]">sort</span>
-                  {sortMode === 'relevance' ? 'Most relevant' : 'Most recent'}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[16px] text-slate">
-                  search
-                </span>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search headlines, keywords…"
-                  className="w-full rounded-xl bg-surface-container-low py-2.5 pl-9 pr-3 font-body-sm text-body-sm text-ink outline-none placeholder:text-slate focus:ring-2 focus:ring-[#0B5FFF]/30"
-                />
-              </div>
-              {projectOptions.length > 1 && (
-                <select
-                  value={projectFilter}
-                  onChange={(e) => setProjectFilter(e.target.value)}
-                  className="shrink-0 rounded-xl bg-surface-container-low px-3 py-2.5 font-body-sm text-body-sm text-ink outline-none focus:ring-2 focus:ring-[#0B5FFF]/30"
-                >
-                  <option value="all">All projects</option>
-                  {projectOptions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          </div>
-
-          <div className="custom-scrollbar xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:overscroll-contain">
-            {loading && <div className="p-7 font-body-sm text-body-sm text-slate">Loading signals…</div>}
-
-            {!loading && data?.signalFeed.length === 0 && (
-              <div className="p-7 font-body-sm text-body-sm text-slate">
-                No matches yet — add projects, keywords, and feed sources to start seeing signals here.
-              </div>
-            )}
-
-            {!loading && (data?.signalFeed.length ?? 0) > 0 && filteredFeed.length === 0 && (
-              <div className="p-7 font-body-sm text-body-sm text-slate">
-                No signals match your search or filter — try clearing them.
-              </div>
-            )}
-
-            {(['Today', 'This week', 'Earlier'] as TimeBucket[]).map((bucket) => {
-              const items = groupedFeed[bucket]
-              if (!items.length) return null
-              return (
-                <div key={bucket}>
-                  <div className="sticky top-0 z-10 border-b border-border/60 bg-white/90 px-4 py-2 backdrop-blur-md sm:px-7">
-                    <p className="font-label-caps text-label-caps text-slate">{bucket}</p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <PulseRing score={group.topScore} size={38} />
+                    <div className="min-w-0">
+                      <h4 className="truncate font-section-header text-[16px] text-ink sm:text-[17px]">
+                        {group.projectName}
+                      </h4>
+                      <p className="mt-0.5 font-metadata text-metadata text-slate">
+                        {group.signals.length} {group.signals.length === 1 ? 'signal' : 'signals'}
+                        {group.newCount > 0 ? ` · ${group.newCount} new today` : ''}
+                      </p>
+                    </div>
                   </div>
-                  <div className="divide-y divide-border">
-                    {items.map((signal) => {
-                      const isActive = signal.id === selectedId
+                  <div className="flex shrink-0 items-center gap-3">
+                    {group.opportunityCount > 0 && (
+                      <span className="rounded-full bg-[#F0EEFF] px-2.5 py-1 font-label-caps text-[10px] tracking-wide text-[#6558D9]">
+                        {group.opportunityCount} opportunity{group.opportunityCount > 1 ? 'ies' : ''}
+                      </span>
+                    )}
+                    <span
+                      className={`material-symbols-outlined text-[20px] text-slate transition-transform duration-200 ${
+                        isExpanded ? 'rotate-180' : ''
+                      }`}
+                    >
+                      expand_more
+                    </span>
+                  </div>
+                </button>
+
+                {isExpanded && (
+                  <div className="divide-y divide-border border-t border-border">
+                    {group.signals.map((signal) => {
                       const opportunity = getOpportunity(signal)
+                      const isSaved = savedMatchIds.has(signal.id)
+                      const isSaving = savingId === signal.id
                       return (
-                        <button
-                          type="button"
-                          key={signal.id}
-                          onClick={() => setSelectedId(signal.id)}
-                          className={`relative flex w-full cursor-pointer items-start gap-4 px-4 py-5 text-left transition-all duration-200 motion-reduce:transform-none sm:px-7 sm:py-6 ${
-                            isActive
-                              ? 'bg-gradient-to-r from-signal-blue-tint to-white'
-                              : 'hover:translate-x-[2px] hover:bg-surface-container-low/60'
-                          }`}
-                        >
-                          {isActive && <span className="absolute inset-y-0 left-0 w-[3px] bg-[#0B5FFF]" />}
-                          <PulseRing score={signal.relevance_score} size={36} halo />
+                        <div key={signal.id} className="flex items-start gap-4 px-5 py-4 sm:px-7">
+                          <PulseRing score={signal.relevance_score} size={32} />
                           <div className="min-w-0 flex-1">
-                            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                               <span className="font-label-caps text-label-caps text-slate">
-                                {signal.articles?.publication ?? signal.projects?.name ?? 'Unknown source'}
+                                {signal.articles?.publication ?? 'Unknown source'}
                               </span>
                               <span className="text-[12px] text-slate">
                                 • {timeAgo(signal.articles?.published_at ?? null)}
                               </span>
                               {opportunity && (
-                                <span className="rounded-full bg-[#F0EEFF] px-2.5 py-1 font-label-caps text-[10px] tracking-wide text-[#6558D9] sm:ml-auto">
+                                <span className="rounded-full bg-[#F0EEFF] px-2 py-0.5 font-label-caps text-[10px] tracking-wide text-[#6558D9]">
                                   High Relevance
                                 </span>
                               )}
                             </div>
-                            <h4 className="mb-2 font-section-header text-[16px] leading-snug text-ink sm:text-[17px]">
+                            <h5 className="mb-1 font-section-header text-[14px] leading-snug text-ink sm:text-[15px]">
                               {signal.articles?.headline ?? '(untitled)'}
-                            </h4>
-                            <p className="mb-4 line-clamp-3 font-body-sm text-body-sm text-slate sm:line-clamp-2">
+                            </h5>
+                            <p className="mb-2 line-clamp-2 font-body-sm text-body-sm text-slate">
                               {signal.articles?.excerpt ?? ''}
                             </p>
-                            <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               {signal.matched_keywords.slice(0, 4).map((kw) => (
-                                <span key={kw} className="py-1 font-label-caps text-[10px] text-secondary">
+                                <span key={kw} className="font-label-caps text-[10px] text-secondary">
                                   {kw}
                                 </span>
                               ))}
+                              {signal.articles?.original_url && (
+                                <a
+                                  href={signal.articles.original_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 font-metadata text-metadata text-secondary hover:underline"
+                                >
+                                  Open article
+                                  <span className="material-symbols-outlined text-[13px]">open_in_new</span>
+                                </a>
+                              )}
                             </div>
                           </div>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAddToLab(signal)}
+                            disabled={isSaving || isSaved}
+                            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 font-body-sm text-[13px] font-semibold text-ink transition-colors hover:bg-surface-container-low disabled:opacity-60"
+                          >
+                            {isSaving ? (
+                              <span className="material-symbols-outlined animate-spin text-[15px]">sync</span>
+                            ) : (
+                              <span
+                                className={`material-symbols-outlined text-[15px] ${
+                                  isSaved ? 'text-semantic-saved' : ''
+                                }`}
+                              >
+                                {isSaved ? 'bookmark' : 'bookmark_border'}
+                              </span>
+                            )}
+                            {isSaved ? 'Saved' : 'Add to Lab'}
+                          </button>
+                        </div>
                       )
                     })}
                   </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Right: Signal Preview */}
-        <div className="flex min-h-0 w-full flex-col overflow-visible xl:w-5/12 xl:overflow-hidden">
-          <div className="flex shrink-0 items-center gap-2 px-1 pb-4">
-            <span className="material-symbols-outlined text-[19px] text-secondary">bolt</span>
-            <h3 className="font-section-header text-section-header text-ink">Today's Top Signal</h3>
-          </div>
-
-          <div className="relative min-h-0 flex-1">
-            {selected && !loading && selected.relevance_score > 80 && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-3 rounded-[28px] bg-[#0B5FFF]/10 blur-2xl"
-              />
-            )}
-            <div className="relative min-h-0 h-full space-y-6 overflow-visible rounded-2xl border border-border bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.04)] custom-scrollbar sm:space-y-7 sm:p-7 xl:overflow-y-auto xl:overscroll-contain">
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 top-0 h-[3px] rounded-t-2xl bg-gradient-to-r from-[#0A2347] to-[#0B5FFF]"
-              />
-
-              {!selected && !loading && (
-                <p className="font-body-sm text-body-sm text-slate">Select a signal to see the details here.</p>
-              )}
-
-              {selected && (
-                <>
-                  <header className="flex items-start justify-between gap-4">
-                    <div>
-                      <div className="mb-2 font-label-caps text-label-caps text-secondary">
-                        {selected.projects?.name ?? 'Project'}
-                      </div>
-                      <h2 className="text-[20px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">
-                        {selected.articles?.headline}
-                      </h2>
-                    </div>
-                    <PulseRing score={selected.relevance_score} size={48} halo />
-                  </header>
-
-                  <div className="space-y-6">
-                    <section>
-                      <h5 className="mb-2 font-label-caps text-label-caps text-slate">What happened</h5>
-                      <p className="font-body-sm text-body-sm leading-relaxed text-ink">{selected.articles?.excerpt}</p>
-                      {selected.articles?.original_url && (
-                        <a
-                          href={selected.articles.original_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-2 inline-flex items-center gap-1 font-metadata text-metadata text-secondary hover:underline"
-                        >
-                          Open original article
-                          <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                        </a>
-                      )}
-                    </section>
-
-                    <div className="rounded-xl border border-border bg-surface-container-low p-4 sm:p-5">
-                      <div className="flex items-start gap-3">
-                        <span className="material-symbols-outlined mt-0.5 shrink-0 text-[19px] text-secondary">
-                          auto_awesome
-                        </span>
-                        <div className="min-w-0">
-                          <h6 className="mb-1 font-label-caps text-label-caps text-ink">Matched keywords</h6>
-                          <p className="font-body-sm text-body-sm leading-relaxed text-slate">
-                            {selected.matched_keywords.join(', ') || 'None'} — {selected.relevance_score}% relevance
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {generateMessage && (
-                      <p className="font-body-sm text-body-sm text-slate">{generateMessage}</p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col gap-3 pt-4 sm:flex-row sm:pt-6">
-                    <button
-                      onClick={handleDevelopDirection}
-                      className="flex w-full flex-1 items-center justify-center gap-2 rounded-lg bg-[#0B5FFF] py-3 font-body-sm text-body-sm font-semibold text-white transition-all duration-200 hover:-translate-y-px hover:bg-[#084FD1] hover:shadow-[0_10px_24px_-8px_rgba(11,95,255,0.5)] active:scale-[0.98] motion-reduce:transform-none sm:w-auto"
-                    >
-                      Open in Creative Lab
-                      <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                    </button>
-                    <button
-                      onClick={handleAddToLab}
-                      disabled={savingId === selected.id || savedMatchIds.has(selected.id)}
-                      className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-white px-5 py-3 font-body-sm text-body-sm font-semibold text-ink transition-colors hover:bg-surface-container-low disabled:opacity-60 sm:w-auto"
-                    >
-                      {savingId === selected.id && (
-                        <span className="material-symbols-outlined animate-spin text-[16px]">sync</span>
-                      )}
-                      {savedMatchIds.has(selected.id) ? (
-                        <>
-                          <span className="material-symbols-outlined text-[16px] text-semantic-saved">bookmark</span>
-                          Saved
-                        </>
-                      ) : (
-                        'Add to Lab'
-                      )}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </section>
     </div>
