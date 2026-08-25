@@ -19,6 +19,7 @@ export const runtime = 'nodejs'
 const createSchema = z.object({
   workspaceId: z.string().uuid(),
   url: z.string().url(),
+  title: z.string().trim().min(1).max(160).optional(),
   category: z.string().optional(),
   syncFrequencyMinutes: z.number().int().min(5).optional(),
 })
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
       .insert({
         workspace_id: body.workspaceId,
         url: feedUrl,
-        title: discovered.title,
+        title: body.title ?? discovered.title,
         category: body.category,
         sync_frequency_minutes: body.syncFrequencyMinutes ?? 60,
         status: 'active',

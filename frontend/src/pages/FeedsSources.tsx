@@ -67,6 +67,70 @@ const frequencyOptions = [
   { label: 'Every 3 hours', value: 180 },
 ]
 
+
+type SuggestedFeedStatus = 'recommended' | 'retry'
+
+type SuggestedFeed = {
+  title: string
+  url: string
+  category: string
+  region: 'India' | 'International' | 'UK'
+  status: SuggestedFeedStatus
+}
+
+const suggestedFeeds: SuggestedFeed[] = [
+  // India — recommended
+  { title: 'BBC News India', url: 'https://feeds.bbci.co.uk/news/world/asia/india/rss.xml', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'The Guardian India', url: 'https://www.theguardian.com/world/india/rss', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'SEBI', url: 'https://www.sebi.gov.in/sebirss.xml', category: 'Finance', region: 'India', status: 'recommended' },
+  { title: 'Times of India', url: 'https://timesofindia.indiatimes.com/rssfeedstopstories.cms', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'NDTV', url: 'https://feeds.feedburner.com/ndtvnews-top-stories', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'India Today', url: 'https://www.indiatoday.in/rss/home', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'Business Standard', url: 'https://www.business-standard.com/rss/home_page_top_stories.rss', category: 'Business', region: 'India', status: 'recommended' },
+  { title: 'Free Press Journal', url: 'https://www.freepressjournal.in/stories.rss', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'Moneycontrol', url: 'http://www.moneycontrol.com/rss/latestnews.xml', category: 'Finance', region: 'India', status: 'recommended' },
+  { title: 'Economic Times', url: 'https://economictimes.indiatimes.com/rssfeedsdefault.cms', category: 'Business', region: 'India', status: 'recommended' },
+  { title: 'Scroll.in', url: 'http://feeds.feedburner.com/ScrollinArticles.rss', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'TechGenyz', url: 'http://feeds.feedburner.com/techgenyz', category: 'Technology', region: 'India', status: 'recommended' },
+  { title: 'OpIndia', url: 'https://feeds.feedburner.com/opindia', category: 'Political', region: 'India', status: 'recommended' },
+  { title: 'Swarajya', url: 'https://prod-qt-images.s3.amazonaws.com/production/swarajya/feed.xml', category: 'Political', region: 'India', status: 'recommended' },
+  { title: 'Amar Ujala', url: 'https://www.amarujala.com/rss/breaking-news.xml', category: 'General News', region: 'India', status: 'recommended' },
+
+  // International / US — recommended
+  { title: 'HuffPost World', url: 'https://www.huffpost.com/section/world-news/feed', category: 'General News', region: 'International', status: 'recommended' },
+  { title: 'The New York Times', url: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', category: 'General News', region: 'International', status: 'recommended' },
+  { title: 'Fox News', url: 'http://feeds.foxnews.com/foxnews/latest', category: 'General News', region: 'International', status: 'recommended' },
+  { title: 'The Washington Post', url: 'http://feeds.washingtonpost.com/rss/world', category: 'General News', region: 'International', status: 'recommended' },
+  { title: 'WSJ World News', url: 'https://feeds.a.dj.com/rss/RSSWorldNews.xml', category: 'Business', region: 'International', status: 'recommended' },
+  { title: 'Los Angeles Times', url: 'https://www.latimes.com/world-nation/rss2.0.xml', category: 'General News', region: 'International', status: 'recommended' },
+  { title: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', category: 'Finance', region: 'International', status: 'recommended' },
+
+  // UK — recommended
+  { title: 'BBC News', url: 'https://feeds.bbci.co.uk/news/rss.xml', category: 'General News', region: 'UK', status: 'recommended' },
+  { title: 'The Guardian World', url: 'https://www.theguardian.com/world/rss', category: 'General News', region: 'UK', status: 'recommended' },
+  { title: 'Daily Mail', url: 'https://www.dailymail.co.uk/home/index.rss', category: 'General News', region: 'UK', status: 'recommended' },
+  { title: 'The Independent UK', url: 'https://www.independent.co.uk/news/uk/rss', category: 'General News', region: 'UK', status: 'recommended' },
+  { title: 'Daily Express', url: 'https://feeds.feedburner.com/daily-express-news-showbiz', category: 'General News', region: 'UK', status: 'recommended' },
+
+  // Feeds worth trying — these can be blocked, rate-limited, or temporarily unavailable.
+  { title: 'The Hindu', url: 'https://www.thehindu.com/feeder/default.rss', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'News18 World', url: 'https://www.news18.com/rss/world.xml', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'DNA India', url: 'https://www.dnaindia.com/feeds/india.xml', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'Firstpost India', url: 'https://www.firstpost.com/rss/india.xml', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'Deccan Chronicle', url: 'https://www.deccanchronicle.com/rss_feed/', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'OneIndia', url: 'https://www.oneindia.com/rss/news-fb.xml', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'The Hindu BusinessLine', url: 'https://www.thehindubusinessline.com/feeder/default.rss', category: 'Business', region: 'India', status: 'retry' },
+  { title: 'Patrika India', url: 'http://api.patrika.com/rss/india-news', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'Jansatta', url: 'https://www.jansatta.com/feed/', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'Live Hindustan', url: 'https://feed.livehindustan.com/rss/3127', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'Dainik Bhaskar', url: 'https://www.bhaskar.com/rss-feed/1061/', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'Divya Bhaskar', url: 'https://www.divyabhaskar.co.in/rss-feed/1037/', category: 'General News', region: 'India', status: 'retry' },
+  { title: 'CNN', url: 'http://rss.cnn.com/rss/edition.rss', category: 'General News', region: 'International', status: 'retry' },
+  { title: 'Yahoo News', url: 'https://news.yahoo.com/rss/mostviewed', category: 'General News', region: 'International', status: 'retry' },
+  { title: 'Politico Playbook', url: 'https://rss.politico.com/playbook.xml', category: 'Political', region: 'International', status: 'retry' },
+  { title: 'Daily Express — direct feed', url: 'https://www.express.co.uk/rss/', category: 'General News', region: 'UK', status: 'retry' },
+]
+
 function readFeeds(response: FeedListResponse | FeedSource[]): FeedSource[] {
   if (Array.isArray(response)) return response
   return response.feeds ?? response.sources ?? response.data ?? []
@@ -133,6 +197,8 @@ export default function FeedsSources() {
   const [searchTerm, setSearchTerm] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
 
+  const [sourceMode, setSourceMode] = useState<'suggested' | 'custom'>('suggested')
+  const [suggestedSearch, setSuggestedSearch] = useState('')
   const [feedUrl, setFeedUrl] = useState('')
   const [feedTitle, setFeedTitle] = useState('')
   const [category, setCategory] = useState('Technology')
@@ -224,6 +290,26 @@ export default function FeedsSources() {
     return () => window.clearTimeout(timer)
   }, [feedUrl, modalOpen, feedTitle])
 
+  const filteredSuggestedFeeds = useMemo(() => {
+    const query = suggestedSearch.trim().toLowerCase()
+    if (!query) return suggestedFeeds
+
+    return suggestedFeeds.filter((feed) =>
+      [feed.title, feed.category, feed.region, feed.url].some((value) =>
+        value.toLowerCase().includes(query),
+      ),
+    )
+  }, [suggestedSearch])
+
+  const selectSuggestedFeed = (feed: SuggestedFeed) => {
+    setFeedUrl(feed.url)
+    setFeedTitle(feed.title)
+    setCategory(feed.category)
+    setValidation('idle')
+    setValidationError(null)
+    setDiscoveredFeedUrl(null)
+  }
+
   const filteredSources = useMemo(() => {
     const query = searchTerm.trim().toLowerCase()
     if (!query) return sources
@@ -245,6 +331,8 @@ export default function FeedsSources() {
   const openModal = () => {
     setError(null)
     setSuccess(null)
+    setSourceMode('suggested')
+    setSuggestedSearch('')
     setModalOpen(true)
 
     const activeProjects = projects.filter((project) => project.monitoring_status !== 'archived')
@@ -255,6 +343,8 @@ export default function FeedsSources() {
     if (saving && !force) return
 
     setModalOpen(false)
+    setSourceMode('suggested')
+    setSuggestedSearch('')
     setFeedUrl('')
     setFeedTitle('')
     setCategory('Technology')
@@ -672,42 +762,193 @@ export default function FeedsSources() {
                 </div>
               )}
 
-              {/* Feed URL */}
+              {/* Source choice */}
               <div>
-                <label className="mb-2 block font-label-caps text-label-caps text-slate">Feed URL</label>
-                <div className="relative">
-                  <input
-                    value={feedUrl}
-                    onChange={(event) => setFeedUrl(event.target.value)}
-                    className="w-full rounded-xl bg-surface-container-low px-4 py-3 pr-12 font-body-sm text-body-sm outline-none transition-all focus:ring-2 focus:ring-[#0B5FFF]/30"
-                    placeholder="https://example.com or https://example.com/rss.xml"
-                    type="url"
-                    required
-                  />
-
-                  {validation === 'checking' && (
-                    <div className="absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin rounded-full border-2 border-[#0B5FFF]/30 border-t-[#0B5FFF]" />
-                  )}
-                  {validation === 'valid' && (
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-[20px] text-semantic-saved">
-                      check_circle
-                    </span>
-                  )}
-                  {validation === 'invalid' && (
-                    <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-[20px] text-error">
-                      error
-                    </span>
-                  )}
+                <label className="mb-2 block font-label-caps text-label-caps text-slate">Choose Source</label>
+                <div className="grid grid-cols-2 rounded-xl bg-surface-container-low p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceMode('suggested')
+                      setFeedUrl('')
+                      setFeedTitle('')
+                      setValidation('idle')
+                      setValidationError(null)
+                      setDiscoveredFeedUrl(null)
+                    }}
+                    className={`rounded-lg px-3 py-2.5 font-body-sm text-body-sm font-semibold transition-all ${
+                      sourceMode === 'suggested'
+                        ? 'bg-canvas text-ink shadow-sm'
+                        : 'text-slate hover:text-ink'
+                    }`}
+                  >
+                    Suggested Sources
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceMode('custom')
+                      setFeedUrl('')
+                      setFeedTitle('')
+                      setValidation('idle')
+                      setValidationError(null)
+                      setDiscoveredFeedUrl(null)
+                    }}
+                    className={`rounded-lg px-3 py-2.5 font-body-sm text-body-sm font-semibold transition-all ${
+                      sourceMode === 'custom'
+                        ? 'bg-canvas text-ink shadow-sm'
+                        : 'text-slate hover:text-ink'
+                    }`}
+                  >
+                    Add URL
+                  </button>
                 </div>
-
-                <p
-                  className={`mt-2 flex items-center gap-1.5 font-metadata text-metadata ${validationMessage.color} ${
-                    validation === 'valid' ? 'rounded-lg bg-semantic-saved/10 px-2.5 py-1.5' : ''
-                  }`}
-                >
-                  {validationMessage.text}
+                <p className="mt-2 font-metadata text-metadata text-slate">
+                  Pick a publication we already know about, or paste any website / RSS URL.
                 </p>
               </div>
+
+              {sourceMode === 'suggested' ? (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[18px] text-slate">
+                      search
+                    </span>
+                    <input
+                      value={suggestedSearch}
+                      onChange={(event) => setSuggestedSearch(event.target.value)}
+                      className="w-full rounded-xl bg-surface-container-low py-3 pl-10 pr-4 font-body-sm text-body-sm outline-none transition-all focus:ring-2 focus:ring-[#0B5FFF]/30"
+                      placeholder="Search BBC, ET, CNBC, India..."
+                      type="text"
+                    />
+                  </div>
+
+                  <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl bg-surface-container-low p-2">
+                    {filteredSuggestedFeeds.map((feed) => {
+                      const selected = feedUrl === feed.url
+
+                      return (
+                        <button
+                          key={`${feed.region}-${feed.title}-${feed.url}`}
+                          type="button"
+                          onClick={() => selectSuggestedFeed(feed)}
+                          className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left transition-all ${
+                            selected
+                              ? 'bg-[#0B5FFF]/10 ring-1 ring-[#0B5FFF]/30'
+                              : 'bg-canvas hover:bg-[#0B5FFF]/[0.05]'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-body-sm text-body-sm font-semibold text-ink">{feed.title}</span>
+                              <span className="rounded-full bg-surface-container-low px-2 py-0.5 font-metadata text-[10px] text-slate">
+                                {feed.region}
+                              </span>
+                              {feed.status === 'retry' && (
+                                <span
+                                  title="This source may be temporarily blocked or rate-limited. PR Pulse will still validate it before connecting."
+                                  className="rounded-full bg-semantic-keyword/10 px-2 py-0.5 font-metadata text-[10px] text-ink"
+                                >
+                                  May need retry
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 truncate font-metadata text-metadata text-slate">{feed.url}</p>
+                          </div>
+
+                          {selected ? (
+                            <span className="material-symbols-outlined shrink-0 text-[20px] text-[#0B5FFF]">
+                              check_circle
+                            </span>
+                          ) : (
+                            <span className="material-symbols-outlined shrink-0 text-[18px] text-slate">
+                              add_circle
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+
+                    {filteredSuggestedFeeds.length === 0 && (
+                      <p className="px-3 py-5 text-center font-body-sm text-body-sm text-slate">
+                        No suggested source matches your search. Use “Add URL” for a custom source.
+                      </p>
+                    )}
+                  </div>
+
+                  {feedUrl && (
+                    <div className="rounded-xl border border-[#0B5FFF]/15 bg-[#0B5FFF]/5 p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-metadata text-[10px] font-semibold uppercase tracking-wide text-[#0B5FFF]">
+                            Selected source
+                          </p>
+                          <p className="mt-1 font-body-sm text-body-sm font-semibold text-ink">
+                            {feedTitle || 'RSS source'}
+                          </p>
+                          <p className="mt-0.5 break-all font-metadata text-metadata text-slate">{feedUrl}</p>
+                        </div>
+
+                        {validation === 'checking' && (
+                          <div className="mt-1 h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[#0B5FFF]/30 border-t-[#0B5FFF]" />
+                        )}
+                        {validation === 'valid' && (
+                          <span className="material-symbols-outlined mt-0.5 shrink-0 text-[20px] text-semantic-saved">
+                            check_circle
+                          </span>
+                        )}
+                        {validation === 'invalid' && (
+                          <span className="material-symbols-outlined mt-0.5 shrink-0 text-[20px] text-error">
+                            error
+                          </span>
+                        )}
+                      </div>
+
+                      <p
+                        className={`mt-2 font-metadata text-metadata ${validationMessage.color}`}
+                      >
+                        {validationMessage.text}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-2 block font-label-caps text-label-caps text-slate">Website or Feed URL</label>
+                  <div className="relative">
+                    <input
+                      value={feedUrl}
+                      onChange={(event) => setFeedUrl(event.target.value)}
+                      className="w-full rounded-xl bg-surface-container-low px-4 py-3 pr-12 font-body-sm text-body-sm outline-none transition-all focus:ring-2 focus:ring-[#0B5FFF]/30"
+                      placeholder="https://example.com or https://example.com/rss.xml"
+                      type="url"
+                      required
+                    />
+
+                    {validation === 'checking' && (
+                      <div className="absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin rounded-full border-2 border-[#0B5FFF]/30 border-t-[#0B5FFF]" />
+                    )}
+                    {validation === 'valid' && (
+                      <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-[20px] text-semantic-saved">
+                        check_circle
+                      </span>
+                    )}
+                    {validation === 'invalid' && (
+                      <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-[20px] text-error">
+                        error
+                      </span>
+                    )}
+                  </div>
+
+                  <p
+                    className={`mt-2 flex items-center gap-1.5 font-metadata text-metadata ${validationMessage.color} ${
+                      validation === 'valid' ? 'rounded-lg bg-semantic-saved/10 px-2.5 py-1.5' : ''
+                    }`}
+                  >
+                    {validationMessage.text}
+                  </p>
+                </div>
+              )}
 
               {/* Source Name */}
               <div>

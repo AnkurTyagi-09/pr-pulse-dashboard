@@ -3,7 +3,17 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { embedText, toPgVector } from '@/lib/embeddings'
 
-const parser = new Parser()
+const RSS_FETCH_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  Accept: 'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+}
+
+const parser = new Parser({
+  headers: RSS_FETCH_HEADERS,
+  timeout: 10000,
+})
 
 export type FeedSyncResult = { feedSourceId: string; status: 'success' | 'failed'; itemsFound: number; newItems: number; errorMessage?: string }
 
