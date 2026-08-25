@@ -7,7 +7,9 @@ const FETCH_HEADERS = {
   'Accept-Language': 'en-US,en;q=0.9',
 }
 
-const FETCH_TIMEOUT_MS = 8000
+// Keep validation responsive. A slow/unreachable publisher should not hold
+// the Add Source modal for 8-10 seconds per candidate.
+const FETCH_TIMEOUT_MS = 4000
 
 const parser = new Parser({
   headers: FETCH_HEADERS,
@@ -15,7 +17,6 @@ const parser = new Parser({
 })
 
 export type DiscoveredFeed = {
-  /** The actual feed URL to store & sync — may differ from the URL the user typed. */
   feedUrl: string
   title: string | null
   itemCount: number
@@ -28,26 +29,32 @@ const FEED_LINK_TYPES = new Set([
   'application/x-atom+xml',
 ])
 
-/**
- * Common feed locations to try as a last resort when a site doesn't
- * advertise its feed via a <link> tag (older/CMS-specific setups).
- */
 const COMMON_FEED_PATHS = [
   '/feed',
   '/feed/',
-  '/feeds/posts/default', // Blogger
+  '/feeds/posts/default',
   '/rss',
   '/rss.xml',
   '/rss/feed',
   '/feed.xml',
   '/atom.xml',
   '/index.xml',
-  // Times Internet network (Economic Times, Times of India, etc.) uses a
-  // .cms-suffixed pattern instead of /rss.xml and doesn't advertise a
-  // <link rel="alternate"> tag on its homepage.
   '/rssfeedstopstories.cms',
   '/rssfeeds/topstories.cms',
 ]
+
+function looksLikeDirectFeed(url: string) {
+  try {
+    const { pathname } = new URL(url)
+    return (
+      /(?:^|\/)(?:rss|feed|atom)(?:\/|$)/i.test(pathname) ||
+      /\.(?:rss|xml|atom)$/i.test(pathname) ||
+      /rssfeeds?.*\.cms$/i.test(pathname)
+    )
+  } catch {
+    return false
+  }
+}
 
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response | null> {
   const controller = new AbortController()
@@ -62,11 +69,9 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
   }
 }
 
-/** Pulls <link rel="alternate" type="application/rss+xml|atom+xml" href="..."> out of raw HTML. */
 function extractFeedLinksFromHtml(html: string, baseUrl: string): string[] {
   const links: string[] = []
-  const linkTagRegex = /<link\b[^>]*>/gi
-  const tags = html.match(linkTagRegex) ?? []
+  const tags = html.match(/<link\b[^>]*>/gi) ?? []
 
   for (const tag of tags) {
     const relMatch = tag.match(/rel=["']([^"']+)["']/i)
@@ -78,17 +83,15 @@ function extractFeedLinksFromHtml(html: string, baseUrl: string): string[] {
     const rel = relMatch?.[1]?.toLowerCase() ?? ''
     const type = typeMatch?.[1]?.toLowerCase() ?? ''
 
-    if (rel !== 'alternate') continue
-    if (!FEED_LINK_TYPES.has(type)) continue
+    if (rel !== 'alternate' || !FEED_LINK_TYPES.has(type)) continue
 
     try {
       links.push(new URL(hrefMatch[1], baseUrl).toString())
     } catch {
-      // Malformed href — skip it.
+      // Ignore malformed links.
     }
   }
 
-  // De-duplicate while preserving order.
   return Array.from(new Set(links))
 }
 
@@ -105,61 +108,62 @@ async function tryParseFeed(url: string): Promise<DiscoveredFeed | null> {
   }
 }
 
-/**
- * Resolves ANY user-supplied URL — a direct RSS/Atom feed, OR a regular
- * website URL like `https://economictimes.indiatimes.com/` — to an actual,
- * parseable feed.
- *
- * Resolution order:
- *   1. Try the URL as-is (it might already be a feed).
- *   2. Fetch the page's HTML and look for <link rel="alternate"> feed tags.
- *   3. Try a list of common feed paths on the same origin.
- *
- * Returns null if no feed could be found anywhere.
- */
+async function firstWorkingFeed(urls: string[]) {
+  // Run candidates together instead of waiting up to 4s for every path
+  // one-by-one. Preserve candidate priority when choosing the result.
+  const results = await Promise.all(urls.map((url) => tryParseFeed(url)))
+  return results.find((result) => result !== null) ?? null
+}
+
 export async function discoverFeed(inputUrl: string): Promise<DiscoveredFeed | null> {
-  // 1. Maybe it's already a feed.
-  const direct = await tryParseFeed(inputUrl)
-  if (direct) return direct
+  let parsedInput: URL
 
-  // 2. Fetch the HTML and look for declared feed links.
-  let html: string | null = null
+  try {
+    parsedInput = new URL(inputUrl)
+  } catch {
+    return null
+  }
 
+  // Direct RSS/Atom URLs are the common path for the preset source list.
+  // Validate them immediately.
+  if (looksLikeDirectFeed(inputUrl)) {
+    const direct = await tryParseFeed(inputUrl)
+    if (direct) return direct
+  }
+
+  // For a normal website, fetch HTML first. This avoids making rss-parser
+  // spend a full timeout trying to parse an ordinary homepage as XML.
   const response = await fetchWithTimeout(inputUrl, {
     headers: FETCH_HEADERS,
     redirect: 'follow',
   })
 
   if (response?.ok) {
-    const contentType = response.headers.get('content-type') ?? ''
-    // If the server itself claims this is a feed, trust tryParseFeed's
-    // earlier failure (bad/partial XML) rather than treating it as HTML.
-    if (contentType.includes('html') || contentType.includes('xml') || contentType === '') {
-      html = await response.text()
+    const contentType = (response.headers.get('content-type') ?? '').toLowerCase()
+
+    // Some feeds do not have a feed-looking URL.
+    if (
+      contentType.includes('application/rss+xml') ||
+      contentType.includes('application/atom+xml') ||
+      contentType.includes('text/xml') ||
+      contentType.includes('application/xml')
+    ) {
+      const direct = await tryParseFeed(inputUrl)
+      if (direct) return direct
+    }
+
+    if (contentType.includes('html') || contentType === '') {
+      const html = await response.text()
+      const declaredFeeds = extractFeedLinksFromHtml(html, response.url || inputUrl)
+
+      if (declaredFeeds.length > 0) {
+        const declared = await firstWorkingFeed(declaredFeeds.slice(0, 6))
+        if (declared) return declared
+      }
     }
   }
 
-  if (html) {
-    const candidateLinks = extractFeedLinksFromHtml(html, inputUrl)
-
-    for (const candidate of candidateLinks) {
-      const found = await tryParseFeed(candidate)
-      if (found) return found
-    }
-  }
-
-  // 3. Fall back to common feed paths on the same origin.
-  let origin: string
-  try {
-    origin = new URL(inputUrl).origin
-  } catch {
-    return null
-  }
-
-  for (const path of COMMON_FEED_PATHS) {
-    const found = await tryParseFeed(`${origin}${path}`)
-    if (found) return found
-  }
-
-  return null
+  // Last resort: try common paths concurrently rather than serially.
+  const candidates = COMMON_FEED_PATHS.map((path) => `${parsedInput.origin}${path}`)
+  return firstWorkingFeed(candidates)
 }

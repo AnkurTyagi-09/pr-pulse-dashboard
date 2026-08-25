@@ -249,7 +249,7 @@ export default function FeedsSources() {
 
       try {
         const response = await api.post<ValidationResponse>('/api/feeds/validate', {
-          url: feedUrl.trim(),
+          url: (discoveredFeedUrl ?? feedUrl).trim(),
         })
 
         if (response.valid === false) {
@@ -395,18 +395,23 @@ export default function FeedsSources() {
       }
 
       const projectWord = selectedProjectIds.length === 1 ? 'project' : 'projects'
-      const syncNote =
-        response.syncResult?.status === 'success'
-          ? ` It synced immediately — ${response.syncResult.newItems} new ${
-              response.syncResult.newItems === 1 ? 'story' : 'stories'
-            } collected.`
-          : response.syncResult?.status === 'failed'
-            ? ' The initial sync failed — it will retry automatically.'
-            : ''
 
-      setSuccess(`Source connected to ${selectedProjectIds.length} ${projectWord}.${syncNote}`)
+      // Do not make the user wait for RSS collection + embeddings + project
+      // matching. The source/project relationship is already safely saved.
+      setSuccess(
+        `Source connected to ${selectedProjectIds.length} ${projectWord}. Initial sync has started.`,
+      )
       closeModal(true)
       await loadData()
+
+      // Fire the first sync separately. The normal cron remains the fallback
+      // if the browser closes before this request finishes.
+      void api
+        .post(`/api/feeds/${createdFeed.id}/sync`)
+        .then(() => loadData())
+        .catch((syncError) => {
+          console.warn('Initial background feed sync failed; cron will retry.', syncError)
+        })
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Failed to connect the source.',

@@ -7,8 +7,6 @@ import {
   ApiError,
 } from '@/lib/auth'
 import { discoverFeed } from '@/lib/feedDiscovery'
-import { syncFeedSource } from '@/jobs/feedSync'
-import { runArticleMatching } from '@/jobs/matchArticles'
 
 /**
  * Transformers.js uses onnxruntime-node, so this route must run in the
@@ -86,7 +84,8 @@ export async function GET(request: Request) {
  *
  * Accepts either a direct RSS/Atom feed URL OR a plain website URL (e.g.
  * https://economictimes.indiatimes.com/). The real feed is auto-discovered
- * via discoverFeed(), then saved, synced immediately, and matched.
+ * via discoverFeed(), then saved immediately. Initial article sync is
+ * triggered separately so the Add Source UI does not wait for embeddings/matching.
  */
 export async function POST(request: Request) {
   return withErrorHandling(async () => {
@@ -140,24 +139,13 @@ export async function POST(request: Request) {
 
     if (error) throw error
 
-    /**
-     * Best-effort immediate sync. The feed remains saved if this step fails,
-     * allowing the normal scheduled sync process to retry it later.
-     */
-    let syncResult = null
-
-    try {
-      syncResult = await syncFeedSource(data)
-      await runArticleMatching()
-    } catch (error) {
-      console.error('Immediate sync after adding feed failed:', error)
-    }
-
+    // Return as soon as the feed is saved. Fetching articles, generating
+    // embeddings and matching projects are intentionally NOT awaited here.
     return NextResponse.json(
       {
         source: data,
         alreadyExisted: false,
-        syncResult,
+        syncResult: null,
       },
       { status: 201 },
     )
