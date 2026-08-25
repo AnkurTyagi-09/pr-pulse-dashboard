@@ -68,67 +68,57 @@ const frequencyOptions = [
 ]
 
 
-type SuggestedFeedStatus = 'recommended' | 'retry'
-
 type SuggestedFeed = {
   title: string
   url: string
   category: string
   region: 'India' | 'International' | 'UK'
-  status: SuggestedFeedStatus
 }
 
 const suggestedFeeds: SuggestedFeed[] = [
   // India — recommended
-  { title: 'BBC News India', url: 'https://feeds.bbci.co.uk/news/world/asia/india/rss.xml', category: 'General News', region: 'India', status: 'recommended' },
-  { title: 'The Guardian India', url: 'https://www.theguardian.com/world/india/rss', category: 'General News', region: 'India', status: 'recommended' },
-  { title: 'SEBI', url: 'https://www.sebi.gov.in/sebirss.xml', category: 'Finance', region: 'India', status: 'recommended' },
-  { title: 'Times of India', url: 'https://timesofindia.indiatimes.com/rssfeedstopstories.cms', category: 'General News', region: 'India', status: 'recommended' },
-  { title: 'NDTV', url: 'https://feeds.feedburner.com/ndtvnews-top-stories', category: 'General News', region: 'India', status: 'recommended' },
-  { title: 'India Today', url: 'https://www.indiatoday.in/rss/home', category: 'General News', region: 'India', status: 'recommended' },
-  { title: 'Business Standard', url: 'https://www.business-standard.com/rss/home_page_top_stories.rss', category: 'Business', region: 'India', status: 'recommended' },
-  { title: 'Free Press Journal', url: 'https://www.freepressjournal.in/stories.rss', category: 'General News', region: 'India', status: 'recommended' },
-  { title: 'Moneycontrol', url: 'http://www.moneycontrol.com/rss/latestnews.xml', category: 'Finance', region: 'India', status: 'recommended' },
-  { title: 'Economic Times', url: 'https://economictimes.indiatimes.com/rssfeedsdefault.cms', category: 'Business', region: 'India', status: 'recommended' },
-  { title: 'Scroll.in', url: 'http://feeds.feedburner.com/ScrollinArticles.rss', category: 'General News', region: 'India', status: 'recommended' },
-  { title: 'TechGenyz', url: 'http://feeds.feedburner.com/techgenyz', category: 'Technology', region: 'India', status: 'recommended' },
-  { title: 'OpIndia', url: 'https://feeds.feedburner.com/opindia', category: 'Political', region: 'India', status: 'recommended' },
-  { title: 'Swarajya', url: 'https://prod-qt-images.s3.amazonaws.com/production/swarajya/feed.xml', category: 'Political', region: 'India', status: 'recommended' },
-  { title: 'Amar Ujala', url: 'https://www.amarujala.com/rss/breaking-news.xml', category: 'General News', region: 'India', status: 'recommended' },
+  { title: 'BBC News India', url: 'https://feeds.bbci.co.uk/news/world/asia/india/rss.xml', category: 'General News', region: 'India' },
+  { title: 'The Guardian India', url: 'https://www.theguardian.com/world/india/rss', category: 'General News', region: 'India' },
+  { title: 'SEBI', url: 'https://www.sebi.gov.in/sebirss.xml', category: 'Finance', region: 'India' },
+  { title: 'Times of India', url: 'https://timesofindia.indiatimes.com/rssfeedstopstories.cms', category: 'General News', region: 'India' },
+  { title: 'NDTV', url: 'https://feeds.feedburner.com/ndtvnews-top-stories', category: 'General News', region: 'India' },
+  { title: 'India Today', url: 'https://www.indiatoday.in/rss/home', category: 'General News', region: 'India' },
+  { title: 'Business Standard', url: 'https://www.business-standard.com/rss/home_page_top_stories.rss', category: 'Business', region: 'India' },
+  { title: 'Free Press Journal', url: 'https://www.freepressjournal.in/stories.rss', category: 'General News', region: 'India' },
+  { title: 'Moneycontrol', url: 'http://www.moneycontrol.com/rss/latestnews.xml', category: 'Finance', region: 'India' },
+  { title: 'Economic Times', url: 'https://economictimes.indiatimes.com/rssfeedsdefault.cms', category: 'Business', region: 'India' },
+  { title: 'Scroll.in', url: 'http://feeds.feedburner.com/ScrollinArticles.rss', category: 'General News', region: 'India' },
+  { title: 'TechGenyz', url: 'http://feeds.feedburner.com/techgenyz', category: 'Technology', region: 'India' },
+  { title: 'OpIndia', url: 'https://feeds.feedburner.com/opindia', category: 'Political', region: 'India' },
+  { title: 'Swarajya', url: 'https://prod-qt-images.s3.amazonaws.com/production/swarajya/feed.xml', category: 'Political', region: 'India' },
+  { title: 'Amar Ujala', url: 'https://www.amarujala.com/rss/breaking-news.xml', category: 'General News', region: 'India' },
 
   // International / US — recommended
-  { title: 'HuffPost World', url: 'https://www.huffpost.com/section/world-news/feed', category: 'General News', region: 'International', status: 'recommended' },
-  { title: 'The New York Times', url: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', category: 'General News', region: 'International', status: 'recommended' },
-  { title: 'Fox News', url: 'http://feeds.foxnews.com/foxnews/latest', category: 'General News', region: 'International', status: 'recommended' },
-  { title: 'The Washington Post', url: 'http://feeds.washingtonpost.com/rss/world', category: 'General News', region: 'International', status: 'recommended' },
-  { title: 'WSJ World News', url: 'https://feeds.a.dj.com/rss/RSSWorldNews.xml', category: 'Business', region: 'International', status: 'recommended' },
-  { title: 'Los Angeles Times', url: 'https://www.latimes.com/world-nation/rss2.0.xml', category: 'General News', region: 'International', status: 'recommended' },
-  { title: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', category: 'Finance', region: 'International', status: 'recommended' },
+  { title: 'HuffPost World', url: 'https://www.huffpost.com/section/world-news/feed', category: 'General News', region: 'International' },
+  { title: 'The New York Times', url: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', category: 'General News', region: 'International' },
+  { title: 'Fox News', url: 'http://feeds.foxnews.com/foxnews/latest', category: 'General News', region: 'International' },
+  { title: 'The Washington Post', url: 'http://feeds.washingtonpost.com/rss/world', category: 'General News', region: 'International' },
+  { title: 'WSJ World News', url: 'https://feeds.a.dj.com/rss/RSSWorldNews.xml', category: 'Business', region: 'International' },
+  { title: 'Los Angeles Times', url: 'https://www.latimes.com/world-nation/rss2.0.xml', category: 'General News', region: 'International' },
+  { title: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', category: 'Finance', region: 'International' },
 
   // UK — recommended
-  { title: 'BBC News', url: 'https://feeds.bbci.co.uk/news/rss.xml', category: 'General News', region: 'UK', status: 'recommended' },
-  { title: 'The Guardian World', url: 'https://www.theguardian.com/world/rss', category: 'General News', region: 'UK', status: 'recommended' },
-  { title: 'Daily Mail', url: 'https://www.dailymail.co.uk/home/index.rss', category: 'General News', region: 'UK', status: 'recommended' },
-  { title: 'The Independent UK', url: 'https://www.independent.co.uk/news/uk/rss', category: 'General News', region: 'UK', status: 'recommended' },
-  { title: 'Daily Express', url: 'https://feeds.feedburner.com/daily-express-news-showbiz', category: 'General News', region: 'UK', status: 'recommended' },
+  { title: 'BBC News', url: 'https://feeds.bbci.co.uk/news/rss.xml', category: 'General News', region: 'UK' },
+  { title: 'The Guardian World', url: 'https://www.theguardian.com/world/rss', category: 'General News', region: 'UK' },
+  { title: 'Daily Mail', url: 'https://www.dailymail.co.uk/home/index.rss', category: 'General News', region: 'UK' },
+  { title: 'The Independent UK', url: 'https://www.independent.co.uk/news/uk/rss', category: 'General News', region: 'UK' },
 
-  // Feeds worth trying — these can be blocked, rate-limited, or temporarily unavailable.
-  { title: 'The Hindu', url: 'https://www.thehindu.com/feeder/default.rss', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'News18 World', url: 'https://www.news18.com/rss/world.xml', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'DNA India', url: 'https://www.dnaindia.com/feeds/india.xml', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'Firstpost India', url: 'https://www.firstpost.com/rss/india.xml', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'Deccan Chronicle', url: 'https://www.deccanchronicle.com/rss_feed/', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'OneIndia', url: 'https://www.oneindia.com/rss/news-fb.xml', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'The Hindu BusinessLine', url: 'https://www.thehindubusinessline.com/feeder/default.rss', category: 'Business', region: 'India', status: 'retry' },
-  { title: 'Patrika India', url: 'http://api.patrika.com/rss/india-news', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'Jansatta', url: 'https://www.jansatta.com/feed/', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'Live Hindustan', url: 'https://feed.livehindustan.com/rss/3127', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'Dainik Bhaskar', url: 'https://www.bhaskar.com/rss-feed/1061/', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'Divya Bhaskar', url: 'https://www.divyabhaskar.co.in/rss-feed/1037/', category: 'General News', region: 'India', status: 'retry' },
-  { title: 'CNN', url: 'http://rss.cnn.com/rss/edition.rss', category: 'General News', region: 'International', status: 'retry' },
-  { title: 'Yahoo News', url: 'https://news.yahoo.com/rss/mostviewed', category: 'General News', region: 'International', status: 'retry' },
-  { title: 'Politico Playbook', url: 'https://rss.politico.com/playbook.xml', category: 'Political', region: 'International', status: 'retry' },
-  { title: 'Daily Express — direct feed', url: 'https://www.express.co.uk/rss/', category: 'General News', region: 'UK', status: 'retry' },
+  // Additional working RSS sources
+  { title: 'The Hindu', url: 'https://www.thehindu.com/feeder/default.rss', category: 'General News', region: 'India' },
+  { title: 'Deccan Chronicle', url: 'https://www.deccanchronicle.com/rss_feed/', category: 'General News', region: 'India' },
+  { title: 'OneIndia', url: 'https://www.oneindia.com/rss/news-fb.xml', category: 'General News', region: 'India' },
+  { title: 'The Hindu BusinessLine', url: 'https://www.thehindubusinessline.com/feeder/default.rss', category: 'Business', region: 'India' },
+  { title: 'Live Hindustan', url: 'https://feed.livehindustan.com/rss/3127', category: 'General News', region: 'India' },
+  { title: 'Dainik Bhaskar', url: 'https://www.bhaskar.com/rss-feed/1061/', category: 'General News', region: 'India' },
+  { title: 'Divya Bhaskar', url: 'https://www.divyabhaskar.co.in/rss-feed/1037/', category: 'General News', region: 'India' },
+  { title: 'CNN', url: 'http://rss.cnn.com/rss/edition.rss', category: 'General News', region: 'International' },
+  { title: 'Yahoo News', url: 'https://news.yahoo.com/rss/mostviewed', category: 'General News', region: 'International' },
+  { title: 'Politico Playbook', url: 'https://rss.politico.com/playbook.xml', category: 'Political', region: 'International' },
 ]
 
 function readFeeds(response: FeedListResponse | FeedSource[]): FeedSource[] {
@@ -844,14 +834,6 @@ export default function FeedsSources() {
                               <span className="rounded-full bg-surface-container-low px-2 py-0.5 font-metadata text-[10px] text-slate">
                                 {feed.region}
                               </span>
-                              {feed.status === 'retry' && (
-                                <span
-                                  title="This source may be temporarily blocked or rate-limited. PR Pulse will still validate it before connecting."
-                                  className="rounded-full bg-semantic-keyword/10 px-2 py-0.5 font-metadata text-[10px] text-ink"
-                                >
-                                  May need retry
-                                </span>
-                              )}
                             </div>
                             <p className="mt-1 truncate font-metadata text-metadata text-slate">{feed.url}</p>
                           </div>
