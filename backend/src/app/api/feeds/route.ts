@@ -45,7 +45,39 @@ export async function GET(request: Request) {
 
     if (error) throw error
 
-    return NextResponse.json({ sources: data })
+    const feeds = data ?? []
+
+    if (feeds.length === 0) {
+      return NextResponse.json({ sources: [] })
+    }
+
+    // Feed/project links live in project_sources, not feed_sources.
+    // Fetch them here so the frontend can show the real number of
+    // projects connected to each RSS source instead of falling back to 0.
+    const feedIds = feeds.map((feed) => feed.id)
+
+    const { data: links, error: linksError } = await supabase
+      .from('project_sources')
+      .select('feed_source_id, project_id')
+      .in('feed_source_id', feedIds)
+
+    if (linksError) throw linksError
+
+    const projectCountByFeed = new Map<string, number>()
+
+    for (const link of links ?? []) {
+      projectCountByFeed.set(
+        link.feed_source_id,
+        (projectCountByFeed.get(link.feed_source_id) ?? 0) + 1,
+      )
+    }
+
+    const sources = feeds.map((feed) => ({
+      ...feed,
+      project_count: projectCountByFeed.get(feed.id) ?? 0,
+    }))
+
+    return NextResponse.json({ sources })
   })
 }
 
